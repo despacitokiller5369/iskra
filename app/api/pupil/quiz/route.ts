@@ -7,16 +7,18 @@ import tr from "@/i18n/tr.json";
 import type { Language } from "@/lib/types";
 
 const locales = { mk, sq, tr };
+type QuizDefinition = { id: string; kind: string; prompt: string; answers: { id: string; label: string; strength?: string }[] };
 
-function hideStrengthKeys<T extends { answers?: { strength?: string }[] }>(question: T) {
-  return { ...question, answers: question.answers?.map(({ strength: _strength, ...answer }) => answer) };
+function hideStrengthKeys(question: QuizDefinition) {
+  return { ...question, answers: question.answers.map(({ strength: _strength, ...answer }) => answer) };
 }
 
 export async function GET(request: Request) {
   const session = await requirePupil();
   if (!session) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   const language = new URL(request.url).searchParams.get("lang") as Language;
-  const locale = locales[language] ? locales[language] : mk;
+  const locale = language && Object.hasOwn(locales, language) ? locales[language] : mk;
+  const quiz: QuizDefinition[] = locale.quizQuestions;
   try {
     if (session.mode === "demo") {
       const data = cloneDemoData();
@@ -27,7 +29,7 @@ export async function GET(request: Request) {
       return NextResponse.json({
         pupil: { id: pupil.id, firstName: pupil.firstName },
         round: { id: round.id, number: round.number },
-        questions: locale.quizQuestions.map((question) => hideStrengthKeys({ ...question, prompt: data.questions.find((item) => item.id === question.id)?.content?.[language] || question.prompt })),
+        questions: quiz.map((question) => ({ ...hideStrengthKeys(question), prompt: data.questions.find((item) => item.id === question.id)?.content?.[language] || question.prompt })),
         classmates: data.pupils.filter((candidate) => candidate.id !== pupil.id && candidate.consentGiven).map(({ id, firstName }) => ({ id, firstName })),
       });
     }
@@ -43,9 +45,9 @@ export async function GET(request: Request) {
     ]);
     if (pupilResult.error || classResult.error || questionResult.error || answerResult.error || classMetadata.error) return NextResponse.json({ error: "Pupil session is no longer active." }, { status: 401 });
     const customPrompts = new Map((questionResult.data ?? []).map((question) => [question.question_key, question.content_json]));
-    const questions = locale.quizQuestions.map((question) => {
+    const questions = quiz.map((question) => {
       const promptMap = customPrompts.get(question.id) as Record<string, string> | undefined;
-      return hideStrengthKeys({ ...question, prompt: promptMap?.[language] || promptMap?.mk || question.prompt });
+      return { ...hideStrengthKeys(question), prompt: promptMap?.[language] || promptMap?.mk || question.prompt };
     });
     return NextResponse.json({
       pupil: { id: pupilResult.data.id, firstName: pupilResult.data.first_name },

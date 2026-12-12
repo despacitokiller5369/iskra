@@ -31,13 +31,16 @@ export function createDemoData(): IskraData {
   const peerChoices: PeerChoice[] = [];
   for (const round of rounds) {
     pupils.forEach((pupil, index) => {
-      situations.forEach((_, questionIndex) => answers.push({
-        pupilId: pupil.id,
-        roundId: round.id,
-        questionId: situations[questionIndex],
-        answerKey: `option${(index + questionIndex) % 4 + 1}`,
-        strength: mk.quizQuestions[questionIndex].answers[(index + questionIndex) % 4].strength as Strength,
-      }));
+      situations.forEach((_, questionIndex) => {
+        const answerOption = mk.quizQuestions[questionIndex].answers[(index + questionIndex) % 4];
+        answers.push({
+          pupilId: pupil.id,
+          roundId: round.id,
+          questionId: situations[questionIndex],
+          answerKey: `option${(index + questionIndex) % 4 + 1}`,
+          strength: "strength" in answerOption ? (answerOption.strength as Strength) : undefined,
+        });
+      });
       belonging.forEach((_, questionIndex) => {
         const basis = (index + questionIndex * 2 + (round.number - 1)) % 9;
         let answerKey = basis < 6 ? "always" : basis < 8 ? "sometimes" : "rarely";

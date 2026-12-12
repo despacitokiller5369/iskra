@@ -3,9 +3,8 @@ import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 
 const cookieName = "iskra_session";
+const SESSION_TTL_SECONDS = 60 * 60 * 8;
 type Session = { role: "pedagogue"; mode: "demo" } | { role: "pupil"; mode: "demo" | "supabase"; pupilId: string; classId: string };
-type AttemptWindow = { count: number; expiresAt: number };
-const attemptRuntime = globalThis as typeof globalThis & { iskraCodeAttempts?: Map<string, AttemptWindow> };
 
 function getSecret(): string {
   if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
@@ -13,24 +12,13 @@ function getSecret(): string {
   return "local-iskra-demo-secret-please-change";
 }
 
-export function allowCodeAttempt(identifier: string, now = Date.now()): boolean {
-  const attempts = attemptRuntime.iskraCodeAttempts ??= new Map();
-  const current = attempts.get(identifier);
-  if (!current || current.expiresAt <= now) {
-    attempts.set(identifier, { count: 1, expiresAt: now + 15 * 60 * 1000 });
-    return true;
-  }
-  if (current.count >= 60) return false;
-  current.count += 1;
-  return true;
-}
-
 function signature(value: string): string {
   return createHmac("sha256", getSecret()).update(value).digest("base64url");
 }
 
 export function makeSessionToken(session: Session): string {
-  const value = Buffer.from(JSON.stringify(session)).toString("base64url");
+  const payload = { ...session, exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS };
+  const value = Buffer.from(JSON.stringify(payload)).toString("base64url");
   return `${value}.${signature(value)}`;
 }
 
@@ -44,7 +32,9 @@ export async function readSession(): Promise<Session | null> {
   const expected = Buffer.from(expectedSignature);
   if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return null;
   try {
-    return JSON.parse(Buffer.from(value, "base64url").toString("utf8")) as Session;
+    const payload = JSON.parse(Buffer.from(value, "base64url").toString("utf8")) as Session & { exp?: number };
+    if (typeof payload.exp !== "number" || payload.exp * 1000 <= Date.now()) return null;
+    return payload;
   } catch {
     return null;
   }
@@ -56,7 +46,7 @@ export async function setSession(session: Session): Promise<void> {
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: 60 * 60 * 8,
+    maxAge: SESSION_TTL_SECONDS,
   });
 }
 

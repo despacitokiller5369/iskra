@@ -2,13 +2,16 @@ import { NextResponse } from "next/server";
 import type { Language } from "@/lib/types";
 import { adminDb, getClassForPedagogue, getDemoStore } from "@/lib/server/repository";
 import { requirePedagogue } from "@/lib/server/session";
+import { parseJsonObjectBody } from "@/lib/server/request";
 
 const languages = new Set<Language>(["mk", "sq", "tr"]);
 
 export async function PATCH(request: Request) {
   const role = await requirePedagogue();
   if (!role) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
-  const { language, questions } = await request.json() as { language: Language; questions?: { id: string; prompt: string }[] };
+  const body = await parseJsonObjectBody<{ language: Language; questions?: { id: string; prompt: string }[] }>(request);
+  if (!body) return NextResponse.json({ error: "invalid_json" }, { status: 400 });
+  const { language, questions } = body;
   if (!languages.has(language) || !Array.isArray(questions) || questions.length !== 10 || questions.some((question) => typeof question.prompt !== "string" || !question.prompt.trim() || question.prompt.length > 240)) return NextResponse.json({ error: "invalid_questions" }, { status: 400 });
   if (role.demo) {
     const currentRound = [...getDemoStore().data.rounds].reverse().find((round) => round.status === "open");

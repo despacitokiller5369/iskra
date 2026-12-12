@@ -6,7 +6,7 @@ The interface defaults to Macedonian. Albanian and Turkish are available and mar
 
 ## Run locally
 
-Requirements: Node.js 20.9 or newer and npm.
+Requirements: Node.js 20.12 or newer and npm.
 
 ```sh
 npm install
@@ -26,7 +26,7 @@ All demo pupils have parental consent enabled. In the roster, a pedagogue can ad
 ## Supabase setup
 
 1. Create a Supabase project and a pedagogue account in Supabase Auth.
-2. Apply `supabase/migrations/0001_iskra.sql` in the Supabase SQL editor or with the Supabase CLI.
+2. Apply every migration in `supabase/migrations/` (`0001_iskra.sql`, then `0002_atomic_operations.sql`) in the Supabase SQL editor or with the Supabase CLI.
 3. Copy `.env.example` to `.env.local` and set the Supabase URL, anon key, service role key, and a long random `SESSION_SECRET`.
 4. Set `DEMO_MODE=false` to require email/password sign-in and disable the simulated educator session.
 5. Start the app and sign in. A new account receives an empty grade 6 class and a first open quiz round.
@@ -79,10 +79,12 @@ npm test
 npm run build
 ```
 
-The test suite covers school-day deadlines, the seven-day Observe deadline, signal precedence, excluded answers, mutual choices, and group size and placement rules.
+The test suite covers school-day deadlines, the seven-day Observe deadline, signal precedence, excluded answers, mutual choices, group size and placement rules, and the access-code rate limiter.
 
 ## Deploy
 
-Deploy as a Node.js Next.js application on Vercel or another Next.js host. Configure the five environment variables from `.env.example` in the host. For a live school deployment, set `DEMO_MODE=false`, use a Supabase project, apply the migration, and use a pedagogue-owned class. Set `SEED_PEDAGOGUE_ID` only when intentionally loading the fictional seed class.
+Deploy as a Node.js Next.js application on Vercel or another Next.js host. Configure the five environment variables from `.env.example` in the host. For a live school deployment, set `DEMO_MODE=false`, use a Supabase project, apply the migrations, and use a pedagogue-owned class. Set `SEED_PEDAGOGUE_ID` only when intentionally loading the fictional seed class.
+
+The app sets a Content-Security-Policy and related security headers on every response. The access-code rate limiter keys on `x-real-ip` / `x-forwarded-for`: on Vercel these are set by the platform, but on a self-hosted Node deployment put the app behind a reverse proxy that overwrites those headers from the connection address, otherwise clients can spoof them and reset their own attempt bucket.
 
 The app works without an AI key. Local demo state is process memory; use Supabase for persistent deployments and shared demo sessions.

@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { addSchoolDays, classifySignal } from "@/lib/logic";
+import { classifySignal } from "@/lib/logic";
 import type { PupilAnswer, PeerChoice } from "@/lib/types";
 import { adminDb, cloneDemoData, getDemoStore } from "@/lib/server/repository";
 import { requirePupil } from "@/lib/server/session";
 import mk from "@/i18n/mk.json";
 
 type Submission = { answers?: { questionId: string; answerKey: string }[]; choices?: string[]; askedToTalk?: boolean };
-const questionById = new Map(mk.quizQuestions.map((question) => [question.id, question]));
+type QuizDefinition = { id: string; kind: string; answers: { id: string; label: string; strength?: string }[] };
+const questionById = new Map(mk.quizQuestions.map((question): [string, QuizDefinition] => [question.id, question]));
 const belongingKeys = new Set(["always", "sometimes", "rarely", "prefer_not"]);
 
 function validateSubmission(body: Submission, pupilId: string, classmateIds: Set<string>) {
@@ -21,7 +22,7 @@ function validateSubmission(body: Submission, pupilId: string, classmateIds: Set
     const option = question.answers.find((candidate) => candidate.id === answer.answerKey);
     if (!option) return null;
     if (question.kind === "belonging" && !belongingKeys.has(answer.answerKey)) return null;
-    checked.push({ questionId: answer.questionId, answerKey: answer.answerKey, strength: "strength" in option ? option.strength : undefined });
+    checked.push({ questionId: answer.questionId, answerKey: answer.answerKey, strength: option.strength });
   }
   return checked;
 }

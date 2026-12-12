@@ -10,6 +10,9 @@
     "test": "vitest run",
     "seed:demo": "tsx scripts/seed-demo.ts"
   },
+  "engines": {
+    "node": ">=20.12.0"
+  },
   "dependencies": {
     "@supabase/ssr": "^0.7.0",
     "@supabase/supabase-js": "^2.57.0",
@@ -27,6 +30,6 @@
     "tailwindcss": "^4.1.13",
     "tsx": "^4.20.5",
     "typescript": "^5.9.2",
-    "vitest": "^3.2.4"
+    "vitest": "^5.1.2"
   }
 }

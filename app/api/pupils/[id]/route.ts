@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb, getDemoStore, getClassForPedagogue } from "@/lib/server/repository";
 import { requirePedagogue } from "@/lib/server/session";
+import { parseJsonObjectBody } from "@/lib/server/request";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -8,7 +9,9 @@ export async function PATCH(request: Request, context: Context) {
   const role = await requirePedagogue();
   if (!role) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   const { id } = await context.params;
-  const { consentGiven } = await request.json();
+  const body = await parseJsonObjectBody<{ consentGiven?: unknown }>(request);
+  if (!body) return NextResponse.json({ error: "invalid_json" }, { status: 400 });
+  const { consentGiven } = body;
   if (role.demo) {
     const pupil = getDemoStore().data.pupils.find((candidate) => candidate.id === id);
     if (!pupil) return NextResponse.json({ error: "Not found." }, { status: 404 });

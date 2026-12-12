@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { calculateStrengths, suggestGroups } from "@/lib/logic";
 import { adminDb, cloneDemoData, getClassForPedagogue, getDemoStore } from "@/lib/server/repository";
 import { requirePedagogue } from "@/lib/server/session";
+import { parseJsonObjectBody } from "@/lib/server/request";
 
 export async function POST() {
   const role = await requirePedagogue();
@@ -62,14 +63,17 @@ export async function POST() {
 export async function PATCH(request: Request) {
   const role = await requirePedagogue();
   if (!role) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
-  const { groups } = await request.json() as { groups?: { id: string; pupilIds: string[] }[] };
+  const body = await parseJsonObjectBody<{ groups?: { id: string; pupilIds: string[] }[] }>(request);
+  if (!body) return NextResponse.json({ error: "invalid_json" }, { status: 400 });
+  const { groups } = body;
   if (!Array.isArray(groups)) return NextResponse.json({ error: "invalid_groups" }, { status: 400 });
   try {
     if (role.demo) {
       const store = getDemoStore();
       const allowed = new Set(store.data.groups.flatMap((group) => group.pupilIds).filter((pupilId) => store.data.pupils.some((pupil) => pupil.id === pupilId && pupil.consentGiven)));
       const assigned = groups.flatMap((group) => group.pupilIds);
-      if (groups.some((group) => group.pupilIds.length < 3 || group.pupilIds.length > 4) || assigned.length !== allowed.size || new Set(assigned).size !== allowed.size || assigned.some((id) => !allowed.has(id))) return NextResponse.json({ error: "invalid_groups" }, { status: 400 });
+      const existingGroupIds = new Set(store.data.groups.map((group) => group.id));
+      if (groups.some((group) => !existingGroupIds.has(group.id)) || groups.some((group) => group.pupilIds.length < 3 || group.pupilIds.length > 4) || assigned.length !== allowed.size || new Set(assigned).size !== allowed.size || assigned.some((id) => !allowed.has(id))) return NextResponse.json({ error: "invalid_groups" }, { status: 400 });
       store.data.groups = groups.map((group) => {
         const previous = store.data.groups.find((item) => item.id === group.id);
         return { id: group.id, name: previous?.name ?? group.id, pupilIds: group.pupilIds, accepted: previous?.accepted ?? false, reasons: previous?.reasons ?? {} };
@@ -95,12 +99,9 @@ export async function PATCH(request: Request) {
     const allowedPupilIds = new Set((pupilResult.data ?? []).filter((pupil) => choiceCounts.get(pupil.id) === 2).map((pupil) => pupil.id));
     if (assigned.length !== allowedPupilIds.size || assigned.some((id) => !allowedPupilIds.has(id))) return NextResponse.json({ error: "invalid_groups" }, { status: 400 });
     const { data: previousMembers } = await db.from("group_members").select("group_id,pupil_id,private_reasons").in("group_id", [...groupIds]);
-    await db.from("group_members").delete().in("group_id", [...groupIds]);
-    for (const group of groups) {
-      const rows = group.pupilIds.map((pupilId) => ({ group_id: group.id, pupil_id: pupilId, private_reasons: previousMembers?.find((member) => member.pupil_id === pupilId)?.private_reasons ?? [] }));
-      const { error } = await db.from("group_members").insert(rows);
-      if (error) throw error;
-    }
+    const memberRows = groups.flatMap((group) => group.pupilIds.map((pupilId) => ({ group_id: group.id, pupil_id: pupilId, private_reasons: previousMembers?.find((member) => member.pupil_id === pupilId)?.private_reasons ?? [] })));
+    const { error: memberError } = await db.rpc("replace_group_members", { p_group_ids: [...groupIds], p_members: memberRows });
+    if (memberError) throw memberError;
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: "Could not save group changes." }, { status: 500 });

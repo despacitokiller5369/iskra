@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
-import { createDemoPupil, adminDb, getClassForPedagogue, getDemoStore, newAccessCode, hashAccessCode } from "@/lib/server/repository";
+import { createDemoPupil, adminDb, getClassForPedagogue, newAccessCode, hashAccessCode } from "@/lib/server/repository";
 import { requirePedagogue } from "@/lib/server/session";
+import { parseJsonObjectBody } from "@/lib/server/request";
 
 export async function POST(request: Request) {
   const role = await requirePedagogue();
   if (!role) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
-  const { firstName, consentGiven } = await request.json();
+  const body = await parseJsonObjectBody<{ firstName?: unknown; consentGiven?: unknown }>(request);
+  if (!body) return NextResponse.json({ error: "invalid_json" }, { status: 400 });
+  const { firstName, consentGiven } = body;
   const cleanName = String(firstName ?? "").trim();
   if (!cleanName || cleanName.length > 50) return NextResponse.json({ error: "invalid_name" }, { status: 400 });
   if (role.demo) {

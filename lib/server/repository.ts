@@ -64,8 +64,18 @@ export async function getClassForPedagogue(userId: string) {
   const classCode = `ISKRA-${randomBytes(2).toString("hex").toUpperCase()}`;
   const { data: created, error: insertError } = await db.from("classes").insert({ pedagogue_id: userId, name: "6-A", grade: "6", class_code: classCode }).select("*").single();
   if (insertError) throw insertError;
-  await initializeClass(db, created);
-  return created;
+  // Two concurrent first-requests can each insert a class (the random class
+  // code defeats the unique constraint). Re-select the oldest class and drop
+  // the duplicate so the pedagogue never ends up with two classes.
+  const { data: oldest, error: reselectError } = await db.from("classes").select("*").eq("pedagogue_id", userId).order("created_at").limit(1).maybeSingle();
+  if (reselectError) throw reselectError;
+  const winner = oldest ?? created;
+  if (winner.id !== created.id) {
+    const { error: deleteError } = await db.from("classes").delete().eq("id", created.id);
+    if (deleteError) throw deleteError;
+  }
+  await initializeClass(db, winner);
+  return winner;
 }
 
 const localeFiles = { mk, sq, tr };
@@ -119,23 +129,31 @@ export async function loadPedagogueData(userId: string): Promise<IskraData> {
   const rounds = roundResult.data ?? [];
   const roundIds = rounds.length ? rounds.map((round) => round.id) : [""];
   const currentRound = [...rounds].reverse().find((round) => round.status === "open") ?? [...rounds].at(-1);
-  const [pupilResult, questionResult, answerResult, choiceResult, helpResult, signalResult, groupResult, memberResult, activityResult, classActivityResult] = await Promise.all([
+  const [pupilResult, questionResult, answerResult, choiceResult, helpResult, signalResult, activityResult, classActivityResult, groupResult] = await Promise.all([
     db.from("pupils").select("id,first_name,access_code_hash,consent_given").eq("class_id", classRow.id),
     db.from("questions").select("id,round_id,question_key,kind,position,editable,content_json").eq("class_id", classRow.id).order("position"),
     db.from("answers").select("pupil_id,round_id,question_id,answer_key,strength_key").in("round_id", roundIds),
     db.from("peer_choices").select("pupil_id,round_id,selected_pupil_id,choice_order").in("round_id", roundIds),
     db.from("help_requests").select("id,pupil_id,round_id,created_at").in("round_id", roundIds),
     db.from("signals").select("id,pupil_id,round_id,signal_type,deadline,followed_up_at").in("round_id", roundIds),
-    db.from("groups").select("id,round_id,name,accepted").eq("round_id", currentRound?.id ?? ""),
-    db.from("group_members").select("group_id,pupil_id,private_reasons"),
     db.from("activities").select("id,activity_key,focus,duration_minutes"),
     db.from("class_activities").select("id,round_id,activity_id,status").eq("class_id", classRow.id),
+    db.from("groups").select("id,round_id,name,accepted").eq("round_id", currentRound?.id ?? ""),
   ]);
-  for (const result of [pupilResult, questionResult, answerResult, choiceResult, helpResult, signalResult, groupResult, memberResult, activityResult, classActivityResult]) if (result.error) throw result.error;
+  for (const result of [pupilResult, questionResult, answerResult, choiceResult, helpResult, signalResult, activityResult, classActivityResult, groupResult]) if (result.error) throw result.error;
+
+  // Scope membership to the current round's groups instead of reading every
+  // group_members row in the database.
+  const groupIds = (groupResult.data ?? []).map((group) => group.id);
+  const members: { group_id: string; pupil_id: string; private_reasons: string[] }[] = [];
+  if (groupIds.length) {
+    const { data: memberRows, error: memberError } = await db.from("group_members").select("group_id,pupil_id,private_reasons").in("group_id", groupIds);
+    if (memberError) throw memberError;
+    members.push(...(memberRows ?? []));
+  }
 
   const activityRows = [...(activityResult.data ?? [])].sort((first, second) => Number(first.activity_key.split("-").at(-1)) - Number(second.activity_key.split("-").at(-1)));
   const questionIds = new Map((questionResult.data ?? []).map((question) => [question.id, question.question_key]));
-  const members = memberResult.data ?? [];
   return {
     class: { id: classRow.id, name: classRow.name, grade: classRow.grade, code: classRow.class_code, simulated: classRow.simulated },
     pupils: (pupilResult.data ?? []).map((pupil) => ({ id: pupil.id, firstName: pupil.first_name, accessCodeHash: pupil.access_code_hash, consentGiven: pupil.consent_given })),
@@ -171,12 +189,10 @@ export async function rotatePupilCodes(classId: string) {
   const db = adminDb();
   const { data: pupils, error } = await db.from("pupils").select("id,first_name,consent_given").eq("class_id", classId).order("first_name");
   if (error) throw error;
-  const codes = [];
-  for (const pupil of pupils ?? []) {
-    const code = newAccessCode();
-    const { error: updateError } = await db.from("pupils").update({ access_code_hash: hashAccessCode(code) }).eq("id", pupil.id);
+  const rotated = (pupils ?? []).map((pupil) => ({ id: pupil.id, firstName: pupil.first_name, code: newAccessCode(), consentGiven: pupil.consent_given }));
+  if (rotated.length) {
+    const { error: updateError } = await db.rpc("apply_pupil_code_updates", { p_updates: rotated.map(({ id, code }) => ({ id, hash: hashAccessCode(code) })) });
     if (updateError) throw updateError;
-    codes.push({ firstName: pupil.first_name, code, consentGiven: pupil.consent_given });
   }
-  return codes;
+  return rotated.map(({ firstName, code, consentGiven }) => ({ firstName, code, consentGiven }));
 }

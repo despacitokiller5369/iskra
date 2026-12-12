@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { adminDb, cloneDemoData, getClassForPedagogue, getDemoStore, rotatePupilCodes } from "@/lib/server/repository";
+import { cloneDemoData, getClassForPedagogue, getDemoStore, rotatePupilCodes } from "@/lib/server/repository";
 import { requirePedagogue } from "@/lib/server/session";
 
 export async function POST() {

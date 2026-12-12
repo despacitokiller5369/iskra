@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import mk from "@/i18n/mk.json";
 import sq from "@/i18n/sq.json";
 import tr from "@/i18n/tr.json";
+import { setLanguage, useLanguage } from "@/lib/language";
 import { calculateStrengths, pupilsWithoutMutualChoice } from "@/lib/logic";
 import type { IskraData, Language, Pupil, Signal, Strength } from "@/lib/types";
 
@@ -79,13 +80,14 @@ function LoginScreen({ copy, language, onLanguage, onLogin, error, demoAllowed, 
 }
 
 export default function IskraApp() {
-  const [language, setLanguage] = useState<Language>("mk");
+  const language = useLanguage();
   const [data, setData] = useState<BrowserData | null>(null);
   const [view, setView] = useState<View>("overview");
   const [loading, setLoading] = useState(true);
   const [loginVisible, setLoginVisible] = useState(false);
   const [authError, setAuthError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [demoAllowed, setDemoAllowed] = useState(false);
   const [toast, setToast] = useState("");
   const [modal, setModal] = useState<"codes" | "questions" | null>(null);
   const [codes, setCodes] = useState<CodesView | null>(null);
@@ -100,19 +102,18 @@ export default function IskraApp() {
   }, []);
 
   useEffect(() => {
-    const storedLanguage = localStorage.getItem("iskra-language");
-    if (storedLanguage === "mk" || storedLanguage === "sq" || storedLanguage === "tr") setLanguage(storedLanguage);
     const load = async () => {
       try {
         const response = await fetch("/api/auth/session", { cache: "no-store" });
-        const session = await response.json() as { role: string | null };
+        const session = await response.json() as { role: string | null; demoAllowed?: boolean };
+        setDemoAllowed(Boolean(session.demoAllowed));
         if (session.role === "pupil") { window.location.replace("/pupil"); return; }
         if (session.role === "pedagogue") await refresh();
-        else {
+        else if (session.demoAllowed) {
           const demoResponse = await fetch("/api/auth/demo", { method: "POST" });
           if (demoResponse.ok) await refresh();
           else setLoginVisible(true);
-        }
+        } else setLoginVisible(true);
       } catch {
         setLoginVisible(true);
       } finally {
@@ -123,16 +124,14 @@ export default function IskraApp() {
   }, [refresh]);
 
   useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
+  useEffect(() => {
     if (!toast) return;
     const timeout = window.setTimeout(() => setToast(""), 3200);
     return () => window.clearTimeout(timeout);
   }, [toast]);
-
-  const changeLanguage = (nextLanguage: Language) => {
-    setLanguage(nextLanguage);
-    document.documentElement.lang = nextLanguage;
-    localStorage.setItem("iskra-language", nextLanguage);
-  };
 
   const action = useCallback(async (url: string, method = "POST", body?: unknown, success?: string) => {
     const response = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
@@ -147,17 +146,22 @@ export default function IskraApp() {
   const handleLogin = async (email: string, password: string) => {
     setBusy(true);
     setAuthError("");
-    const response = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
-    if (!response.ok) setAuthError(copy.auth.authError);
-    else {
-      setLoginVisible(false);
-      try { await refresh(); } catch { setAuthError(copy.auth.authError); setLoginVisible(true); }
+    try {
+      const response = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
+      if (!response.ok) setAuthError(copy.auth.authError);
+      else {
+        setLoginVisible(false);
+        try { await refresh(); } catch { setAuthError(copy.auth.authError); setLoginVisible(true); }
+      }
+    } catch {
+      setAuthError(copy.auth.authError);
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   };
 
   const logout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
+    try { await fetch("/api/auth/logout", { method: "POST" }); } catch {}
     setData(null);
     setLoginVisible(true);
   };
@@ -172,7 +176,7 @@ export default function IskraApp() {
   };
 
   if (loading) return <main className="login-wrap"><div className="brand"><span className="brand-mark"><Icon name="spark" size={22} /></span><span className="brand-name">{copy.brand}</span><span>{copy.common.loading}</span></div></main>;
-  if (!data || loginVisible) return <LoginScreen copy={copy} language={language} onLanguage={changeLanguage} onLogin={handleLogin} error={authError} busy={busy} demoAllowed />;
+  if (!data || loginVisible) return <LoginScreen copy={copy} language={language} onLanguage={setLanguage} onLogin={handleLogin} error={authError} busy={busy} demoAllowed={demoAllowed} />;
 
   const navigation = navKeys.map((key) => ({ key, label: copy.nav[key], icon: key }));
   return <div className="app-frame">
@@ -184,7 +188,7 @@ export default function IskraApp() {
     <div className="main-column">
       <header className="topbar no-print">
         <div className="topbar-left"><div><div className="topbar-label">{copy.header.classLabel}</div><div className="topbar-value">{data.class.name}</div></div>{data.class.simulated && <span className="badge warm">{copy.common.simulated}</span>}</div>
-        <div className="topbar-actions"><div className="topbar-round"><div className="topbar-label">{copy.header.roundLabel}</div><div className="topbar-value">{currentRound(data) ? fill(copy.overview.roundSummary, { number: currentRound(data)!.number }) : copy.common.noData}</div></div><select className="select" style={{ width: 102, minHeight: 38, padding: "0 8px", fontSize: 11 }} aria-label={copy.quiz.language} value={language} onChange={(event) => changeLanguage(event.target.value as Language)}>{(["mk", "sq", "tr"] as Language[]).map((key) => <option key={key} value={key}>{translations[key].meta.languageName}</option>)}</select><button className="button secondary switch-label" onClick={printCodes}><Icon name="print" size={15} />{copy.header.printCodes}</button><Link className="button secondary switch-label" href="/pupil">{copy.header.switchToPupil}</Link><button className="icon-button" aria-label={copy.header.signOut} onClick={logout}><Icon name="arrow" size={16} /></button></div>
+        <div className="topbar-actions"><div className="topbar-round"><div className="topbar-label">{copy.header.roundLabel}</div><div className="topbar-value">{currentRound(data) ? fill(copy.overview.roundSummary, { number: currentRound(data)!.number }) : copy.common.noData}</div></div><select className="select" style={{ width: 102, minHeight: 38, padding: "0 8px", fontSize: 11 }} aria-label={copy.quiz.language} value={language} onChange={(event) => setLanguage(event.target.value as Language)}>{(["mk", "sq", "tr"] as Language[]).map((key) => <option key={key} value={key}>{translations[key].meta.languageName}</option>)}</select><button className="button secondary switch-label" onClick={printCodes}><Icon name="print" size={15} />{copy.header.printCodes}</button><Link className="button secondary switch-label" href="/pupil">{copy.header.switchToPupil}</Link><button className="icon-button" aria-label={copy.header.signOut} onClick={logout}><Icon name="arrow" size={16} /></button></div>
       </header>
       {language !== "mk" && <div className="review-strip"><span className="review-label">{copy.meta.review}</span></div>}
       <main className="content-wrap">
@@ -227,11 +231,8 @@ function Overview({ data, copy, language, onNavigate, onFollowUp }: { data: Brow
   const activeSignals = data.signals.filter((signal) => signal.roundId === round?.id);
   const toFollow = activeSignals.filter((signal) => !signal.followedUpAt);
   const noMutual = round ? new Set(pupilsWithoutMutualInRound(data, round.id)) : new Set<string>();
-  const counts = useMemo(() => {
-    const tally = Object.fromEntries(Object.keys(copy.strengths).map((key) => [key, 0])) as Record<Strength, number>;
-    for (const pupil of data.pupils.filter((candidate) => candidate.consentGiven)) for (const strength of calculateStrengths(data.answers, pupil.id, round?.id ?? "")) tally[strength] += 1;
-    return tally;
-  }, [copy.strengths, data.answers, data.pupils, round?.id]);
+  const counts = Object.fromEntries(Object.keys(copy.strengths).map((key) => [key, 0])) as Record<Strength, number>;
+  for (const pupil of data.pupils.filter((candidate) => candidate.consentGiven)) for (const strength of calculateStrengths(data.answers, pupil.id, round?.id ?? "")) counts[strength] += 1;
   const maxCount = Math.max(1, ...Object.values(counts));
   const topPupils = data.pupils.filter((pupil) => pupil.consentGiven).slice(0, 7);
   const signalMap = pupilSignals(data, round?.id);
@@ -341,7 +342,11 @@ function GroupsView({ data, copy, onAction, onToast }: { data: BrowserData; copy
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [overGroup, setOverGroup] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  useEffect(() => setGroups(data.groups), [data.groups]);
+  const [syncedGroups, setSyncedGroups] = useState(data.groups);
+  if (syncedGroups !== data.groups) {
+    setSyncedGroups(data.groups);
+    setGroups(data.groups);
+  }
   const generate = async () => {
     try { await onAction("/api/groups", "POST"); onToast(copy.groups.saved); }
     catch (error) { onToast(error instanceof Error && error.message === "group_size_unavailable" ? copy.groupSizeUnavailable : copy.common.error); }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import mk from "@/i18n/mk.json";
 import sq from "@/i18n/sq.json";
 import tr from "@/i18n/tr.json";
+import { getLanguage, setLanguage, useLanguage } from "@/lib/language";
 import type { Language } from "@/lib/types";
 
 type Copy = typeof mk;
@@ -17,7 +18,7 @@ function Icon({ size = 18 }: { size?: number }) {
 }
 
 export default function PupilQuiz() {
-  const [language, setLanguage] = useState<Language>("mk");
+  const language = useLanguage();
   const [phase, setPhase] = useState<"login" | "notice" | "quiz" | "complete">("login");
   const [classCode, setClassCode] = useState(mk.quiz.demoClassCode);
   const [personalCode, setPersonalCode] = useState(mk.quiz.demoPersonalCode);
@@ -39,15 +40,15 @@ export default function PupilQuiz() {
   }, []);
 
   useEffect(() => {
-    const storedLanguage = localStorage.getItem("iskra-language");
-    const initialLanguage: Language = storedLanguage === "mk" || storedLanguage === "sq" || storedLanguage === "tr" ? storedLanguage : "mk";
-    setLanguage(initialLanguage);
-    document.documentElement.lang = initialLanguage;
+    document.documentElement.lang = language;
+  }, [language]);
+
+  useEffect(() => {
     const loadSession = async () => {
       const response = await fetch("/api/auth/session", { cache: "no-store" });
       const session = await response.json() as { role: string | null };
       if (session.role === "pupil") {
-        try { const existingQuiz = await fetchQuiz(initialLanguage); setPhase(existingQuiz.submitted ? "complete" : "notice"); } catch { setPhase("login"); }
+        try { const existingQuiz = await fetchQuiz(getLanguage()); setPhase(existingQuiz.submitted ? "complete" : "notice"); } catch { setPhase("login"); }
       }
     };
     void loadSession();
@@ -55,8 +56,6 @@ export default function PupilQuiz() {
 
   const changeLanguage = async (nextLanguage: Language) => {
     setLanguage(nextLanguage);
-    document.documentElement.lang = nextLanguage;
-    localStorage.setItem("iskra-language", nextLanguage);
     if (quiz) {
       try { await fetchQuiz(nextLanguage); } catch { setError(copy.quiz.offline); }
     }
@@ -66,29 +65,35 @@ export default function PupilQuiz() {
     event.preventDefault();
     setBusy(true);
     setError("");
-    const response = await fetch("/api/pupil/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ classCode, personalCode }) });
-    if (!response.ok) {
-      setError(`${copy.quiz.invalidCode} ${copy.quiz.consentRequired}`);
-      setBusy(false);
-      return;
-    }
     try {
+      const response = await fetch("/api/pupil/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ classCode, personalCode }) });
+      if (!response.ok) {
+        setError(`${copy.quiz.invalidCode} ${copy.quiz.consentRequired}`);
+        return;
+      }
       const nextQuiz = await fetchQuiz(language);
       setResponses({});
       setCurrentQuestion(0);
       setAskedToTalk(false);
       setTalkStatus(null);
       setPhase(nextQuiz.submitted ? "complete" : "notice");
-    } catch { setError(copy.common.error); }
-    setBusy(false);
+    } catch {
+      setError(copy.common.error);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const requestTalk = async () => {
-    const response = await fetch("/api/pupil/talk", { method: "POST" });
-    if (response.ok) {
-      setAskedToTalk(true);
-      setTalkStatus("sent");
-    } else setTalkStatus("error");
+    try {
+      const response = await fetch("/api/pupil/talk", { method: "POST" });
+      if (response.ok) {
+        setAskedToTalk(true);
+        setTalkStatus("sent");
+      } else setTalkStatus("error");
+    } catch {
+      setTalkStatus("error");
+    }
   };
 
   const questions: QuizItem[] = quiz?.questions ?? copy.quizQuestions as unknown as QuizItem[];
@@ -104,15 +109,20 @@ export default function PupilQuiz() {
     }
     setBusy(true);
     setError("");
-    const answers = questions.filter((item) => item.kind !== "choice").map((item) => ({ questionId: item.id, answerKey: responses[item.id] }));
-    const response = await fetch("/api/pupil/submit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answers, choices: [responses.firstChoice, responses.secondChoice], askedToTalk }) });
-    if (response.ok) setPhase("complete");
-    else setError(response.status === 409 ? copy.quiz.alreadyCompleted : copy.common.error);
-    setBusy(false);
+    try {
+      const answers = questions.filter((item) => item.kind !== "choice").map((item) => ({ questionId: item.id, answerKey: responses[item.id] }));
+      const response = await fetch("/api/pupil/submit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answers, choices: [responses.firstChoice, responses.secondChoice], askedToTalk }) });
+      if (response.ok) setPhase("complete");
+      else setError(response.status === 409 ? copy.quiz.alreadyCompleted : copy.common.error);
+    } catch {
+      setError(copy.common.error);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const reset = async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
+    try { await fetch("/api/auth/logout", { method: "POST" }); } catch {}
     setQuiz(null);
     setPhase("login");
     setResponses({});

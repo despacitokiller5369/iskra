@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { addSchoolDays } from "@/lib/logic";
-import { adminDb, cloneDemoData, getDemoStore } from "@/lib/server/repository";
+import { adminDb, getDemoStore } from "@/lib/server/repository";
 import { requirePupil } from "@/lib/server/session";
 
 export async function POST() {
