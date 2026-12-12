@@ -28,7 +28,9 @@ export default function PupilQuiz() {
   const [askedToTalk, setAskedToTalk] = useState(false);
   const [talkStatus, setTalkStatus] = useState<"sent" | "error" | null>(null);
   const [error, setError] = useState("");
+  const [exitError, setExitError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const copy = translations[language];
 
   const fetchQuiz = useCallback(async (nextLanguage: Language) => {
@@ -132,10 +134,24 @@ export default function PupilQuiz() {
     setError("");
   };
 
+  const returnToDashboard = async () => {
+    setLeaving(true);
+    setExitError("");
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error("logout_failed");
+      window.location.replace("/");
+    } catch {
+      setExitError(copy.common.error);
+      setLeaving(false);
+    }
+  };
+
   const questionCount = questions.length;
   const progress = question ? ((currentQuestion + 1) / questionCount) * 100 : 0;
   return <main className="pupil-page"><div className="quiz-shell">
-    <header className="quiz-top"><Link href="/pupil" className="brand" style={{ padding: 0, textDecoration: "none" }}><span className="brand-mark"><Icon size={21} /></span><span className="brand-name">{copy.brand}</span></Link><select className="select quiz-language" aria-label={copy.quiz.language} value={language} onChange={(event) => void changeLanguage(event.target.value as Language)}>{(["mk", "sq", "tr"] as Language[]).map((key) => <option key={key} value={key}>{translations[key].meta.languageName}</option>)}</select></header>
+    <header className="quiz-top"><Link href="/pupil" className="brand" style={{ padding: 0, textDecoration: "none" }}><span className="brand-mark"><Icon size={21} /></span><span className="brand-name">{copy.brand}</span></Link><div className="quiz-top-actions"><button type="button" className="button secondary small quiz-dashboard-button" onClick={() => void returnToDashboard()} disabled={leaving}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7" /></svg>{leaving ? copy.common.loading : copy.quiz.backDashboard}</button><select className="select quiz-language" aria-label={copy.quiz.language} value={language} onChange={(event) => void changeLanguage(event.target.value as Language)}>{(["mk", "sq", "tr"] as Language[]).map((key) => <option key={key} value={key}>{translations[key].meta.languageName}</option>)}</select></div></header>
+    {exitError && <p className="quiz-exit-error" role="alert">{exitError}</p>}
     <section className="quiz-card">
       {phase === "login" && <>
         <h1>{copy.quiz.title}</h1><p className="quiz-intro">{copy.quiz.enterCodes}</p>
