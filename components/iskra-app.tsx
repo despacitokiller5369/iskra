@@ -53,11 +53,21 @@ function PageHeading({ title, subtitle, aside }: { title: string; subtitle: stri
   return <div className="page-heading"><div><h1>{title}</h1><p>{subtitle}</p></div>{aside}</div>;
 }
 
-function LoginScreen({ copy, language, onLanguage, onLogin, error, demoAllowed, busy }: { copy: Copy; language: Language; onLanguage: (language: Language) => void; onLogin: (email: string, password: string) => void; error: string; demoAllowed: boolean; busy: boolean }) {
+function LoginScreen({ copy, language, onLanguage, onLogin, onSignUp, onClearError, error, demoAllowed, signUpAvailable, busy }: { copy: Copy; language: Language; onLanguage: (language: Language) => void; onLogin: (email: string, password: string) => void; onSignUp: (email: string, password: string) => Promise<"confirmation-required" | "signed-in" | "error">; onClearError: () => void; error: string; demoAllowed: boolean; signUpAvailable: boolean; busy: boolean }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [mode, setMode] = useState<"sign-in" | "sign-up">("sign-in");
+  const [notice, setNotice] = useState("");
+  const [validationError, setValidationError] = useState("");
   const [demoBusy, setDemoBusy] = useState(false);
   const [demoError, setDemoError] = useState("");
+  const changeMode = (nextMode: "sign-in" | "sign-up") => {
+    setMode(nextMode);
+    setNotice("");
+    setValidationError("");
+    onClearError();
+  };
   const openDemo = async () => {
     setDemoBusy(true);
     setDemoError("");
@@ -73,14 +83,32 @@ function LoginScreen({ copy, language, onLanguage, onLogin, error, demoAllowed, 
   };
   return <main className="login-wrap"><section className="login-card">
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><div className="brand" style={{ padding: 0 }}><span className="brand-mark"><Icon name="spark" size={22} /></span><span className="brand-name">{copy.brand}</span></div><select aria-label={copy.quiz.language} className="select" style={{ width: 116 }} value={language} onChange={(event) => onLanguage(event.target.value as Language)}>{(["mk", "sq", "tr"] as Language[]).map((key) => <option key={key} value={key}>{translations[key].meta.languageName}</option>)}</select></div>
-    <h1>{copy.auth.title}</h1><p>{copy.auth.subtitle}</p>
-    <form className="login-fields" onSubmit={(event) => { event.preventDefault(); onLogin(email, password); }}>
-      <div><label className="field-label" htmlFor="email">{copy.auth.email}</label><input className="input" id="email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></div>
-      <div><label className="field-label" htmlFor="password">{copy.auth.password}</label><input className="input" id="password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></div>
-      {error && <p className="login-error">{error}</p>}
-      <button className="button" type="submit" disabled={busy}>{busy ? copy.common.loading : copy.auth.signIn}</button>
+    <h1>{mode === "sign-up" ? copy.auth.createAccount : copy.auth.title}</h1><p>{copy.auth.subtitle}</p>
+    <form className="login-fields" onSubmit={(event) => {
+      event.preventDefault();
+      setNotice("");
+      setValidationError("");
+      if (mode === "sign-in") { onLogin(email, password); return; }
+      if (password.length < 8) { setValidationError(copy.auth.passwordTooShort); return; }
+      if (password !== confirmPassword) { setValidationError(copy.auth.passwordMismatch); return; }
+      void onSignUp(email, password).then((result) => {
+        if (result === "confirmation-required") {
+          setMode("sign-in");
+          setPassword("");
+          setConfirmPassword("");
+          setNotice(copy.auth.checkEmail);
+        }
+      });
+    }}>
+      <div><label className="field-label" htmlFor="email">{copy.auth.email}</label><input className="input" id="email" type="email" autoComplete={mode === "sign-up" ? "email" : "username"} value={email} onChange={(event) => setEmail(event.target.value)} required /></div>
+      <div><label className="field-label" htmlFor="password">{copy.auth.password}</label><input className="input" id="password" type="password" autoComplete={mode === "sign-up" ? "new-password" : "current-password"} minLength={mode === "sign-up" ? 8 : undefined} value={password} onChange={(event) => setPassword(event.target.value)} required /></div>
+      {mode === "sign-up" && <div><label className="field-label" htmlFor="confirm-password">{copy.auth.confirmPassword}</label><input className="input" id="confirm-password" type="password" autoComplete="new-password" minLength={8} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required /></div>}
+      {notice && <p className="login-notice" role="status">{notice}</p>}
+      {(error || validationError) && <p className="login-error" role="alert">{error || validationError}</p>}
+      <button className="button" type="submit" disabled={busy}>{busy ? copy.common.loading : mode === "sign-up" ? copy.auth.signUp : copy.auth.signIn}</button>
     </form>
-    {demoAllowed && <><div className="login-split">{copy.auth.demoHint}</div><button className="button secondary" style={{ width: "100%" }} onClick={openDemo} disabled={demoBusy}>{demoBusy ? copy.common.loading : copy.auth.demoButton}</button>{demoError && <p className="login-error" style={{ marginTop: 10 }}>{demoError}</p>}</>}
+    {signUpAvailable && <p className="auth-mode-toggle">{mode === "sign-in" ? copy.auth.noAccount : copy.auth.haveAccount}<button type="button" onClick={() => changeMode(mode === "sign-in" ? "sign-up" : "sign-in")} disabled={busy}>{mode === "sign-in" ? copy.auth.signUp : copy.auth.signIn}</button></p>}
+    {demoAllowed && <><div className="login-split">{copy.auth.demoHint}</div><button className="button secondary" style={{ width: "100%" }} onClick={openDemo} disabled={demoBusy || busy}>{demoBusy ? copy.common.loading : copy.auth.demoButton}</button>{demoError && <p className="login-error" style={{ marginTop: 10 }}>{demoError}</p>}</>}
     <p style={{ margin: "20px 0 0", textAlign: "center" }}><Link href="/pupil">{copy.auth.pupilLink}</Link></p>
   </section></main>;
 }
@@ -94,6 +122,7 @@ export default function IskraApp() {
   const [authError, setAuthError] = useState("");
   const [busy, setBusy] = useState(false);
   const [demoAllowed, setDemoAllowed] = useState(false);
+  const [signUpAvailable, setSignUpAvailable] = useState(false);
   const [toast, setToast] = useState("");
   const [modal, setModal] = useState<"codes" | "questions" | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -111,11 +140,18 @@ export default function IskraApp() {
   useEffect(() => {
     const load = async () => {
       try {
+        const confirmationFailed = new URLSearchParams(window.location.search).get("auth") === "confirmation-error";
+        if (confirmationFailed) {
+          setAuthError(copy.auth.confirmationError);
+          window.history.replaceState({}, "", window.location.pathname);
+        }
         const response = await fetch("/api/auth/session", { cache: "no-store" });
-        const session = await response.json() as { role: string | null; demoAllowed?: boolean };
+        const session = await response.json() as { role: string | null; demoAllowed?: boolean; signUpAvailable?: boolean };
         setDemoAllowed(Boolean(session.demoAllowed));
+        setSignUpAvailable(Boolean(session.signUpAvailable));
         if (session.role === "pupil") { window.location.replace("/pupil"); return; }
         if (session.role === "pedagogue") await refresh();
+        else if (confirmationFailed || session.signUpAvailable) setLoginVisible(true);
         else if (session.demoAllowed) {
           const demoResponse = await fetch("/api/auth/demo", { method: "POST" });
           if (demoResponse.ok) await refresh();
@@ -128,7 +164,7 @@ export default function IskraApp() {
       }
     };
     void load();
-  }, [refresh]);
+  }, [copy.auth.confirmationError, refresh]);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -167,6 +203,34 @@ export default function IskraApp() {
     }
   };
 
+  const handleSignUp = async (email: string, password: string): Promise<"confirmation-required" | "signed-in" | "error"> => {
+    setBusy(true);
+    setAuthError("");
+    try {
+      const response = await fetch("/api/auth/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
+      if (!response.ok) {
+        setAuthError(copy.auth.signUpError);
+        return "error";
+      }
+      const result = await response.json() as { signedIn?: boolean };
+      if (!result.signedIn) return "confirmation-required";
+      setLoginVisible(false);
+      try {
+        await refresh();
+        return "signed-in";
+      } catch {
+        setAuthError(copy.auth.authError);
+        setLoginVisible(true);
+        return "error";
+      }
+    } catch {
+      setAuthError(copy.auth.signUpError);
+      return "error";
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const logout = async () => {
     try { await fetch("/api/auth/logout", { method: "POST" }); } catch {}
     setData(null);
@@ -184,7 +248,7 @@ export default function IskraApp() {
   };
 
   if (loading) return <main className="login-wrap"><div className="brand"><span className="brand-mark"><Icon name="spark" size={22} /></span><span className="brand-name">{copy.brand}</span><span>{copy.common.loading}</span></div></main>;
-  if (!data || loginVisible) return <LoginScreen copy={copy} language={language} onLanguage={setLanguage} onLogin={handleLogin} error={authError} busy={busy} demoAllowed={demoAllowed} />;
+  if (!data || loginVisible) return <LoginScreen copy={copy} language={language} onLanguage={setLanguage} onLogin={handleLogin} onSignUp={handleSignUp} onClearError={() => setAuthError("")} error={authError} busy={busy} demoAllowed={demoAllowed} signUpAvailable={signUpAvailable} />;
 
   const navigation = navKeys.map((key) => ({ key, label: copy.nav[key], icon: key }));
   const primaryMobileNavigation = navigation.filter((item) => ["overview", "pupils", "rounds"].includes(item.key));

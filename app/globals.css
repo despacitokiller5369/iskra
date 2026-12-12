@@ -170,6 +170,9 @@ a { color: inherit; }
 .login-card h1 { margin: 25px 0 8px; font-size: 29px; letter-spacing: -.055em; }
 .login-card > p { margin: 0 0 24px; color: var(--slate-charcoal); font-size: 13px; line-height: 1.5; }
 .login-fields { display: grid; gap: 13px; }
+.login-notice { margin: 0; padding: 11px 13px; border: 1px solid rgba(52,116,87,.22); border-radius: 11px; background: rgba(196,232,212,.35); color: #244C3D; font-size: 12px; line-height: 1.5; }
+.auth-mode-toggle { display: flex; justify-content: center; gap: 5px; margin: 18px 0 0; color: var(--slate-charcoal); font-size: 12px; }
+.auth-mode-toggle button { padding: 0; border: 0; background: none; color: var(--muted-navy); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .login-split { display: flex; align-items: center; gap: 12px; margin: 18px 0; color: var(--slate-charcoal); font-size: 11px; }
 .login-split::before, .login-split::after { height: 1px; flex: 1; background: var(--pebble-gray); content: ""; }
 .review-label { display: inline-flex; align-items: center; padding: 4px 7px; border: 1px solid rgba(247,239,198,.35); border-radius: 999px; background: rgba(247,239,198,.19); color: #3A464B; font-size: 9px; font-weight: 700; }
