@@ -17,6 +17,12 @@ export async function POST(request: Request) {
     },
   });
   const { data, error } = await supabase.auth.signInWithPassword({ email: email ?? "", password: password ?? "" });
+  // Supabase rejects sign-in until the email is confirmed; surface that
+  // separately so the UI can tell the user to check their inbox instead of
+  // implying the credentials are wrong.
+  if (error && (error.code === "email_not_confirmed" || /not confirmed/i.test(error.message))) {
+    return NextResponse.json({ error: "email_not_confirmed" }, { status: 403 });
+  }
   if (error || !data.user) return NextResponse.json({ error: "Authentication failed." }, { status: 401 });
   return NextResponse.json({ role: "pedagogue", demo: false });
 }

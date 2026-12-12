@@ -191,8 +191,10 @@ export default function IskraApp() {
     setAuthError("");
     try {
       const response = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
-      if (!response.ok) setAuthError(copy.auth.authError);
-      else {
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({})) as { error?: string };
+        setAuthError(result.error === "email_not_confirmed" ? copy.auth.emailNotConfirmed : copy.auth.authError);
+      } else {
         setLoginVisible(false);
         try { await refresh(); } catch { setAuthError(copy.auth.authError); setLoginVisible(true); }
       }
