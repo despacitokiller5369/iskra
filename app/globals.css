@@ -210,6 +210,36 @@ a { color: inherit; }
 .dashboard-panel > .table-wrap { width: auto; }
 .overview-support-grid { align-items: stretch; }
 .overview-support-grid > .dashboard-panel { height: 280px; min-height: 280px; }
+.question-bank-panel { overflow: hidden; padding: 0; }
+.question-bank-panel > summary { display: flex; align-items: center; gap: 14px; padding: 22px; color: var(--slate-charcoal); cursor: pointer; list-style: none; }
+.question-bank-panel > summary::-webkit-details-marker { display: none; }
+.question-bank-panel > summary::after { width: 9px; height: 9px; flex: none; margin: -5px 4px 0 0; border-right: 2px solid var(--muted-navy); border-bottom: 2px solid var(--muted-navy); content: ""; transform: rotate(45deg); transition: transform .2s ease, margin .2s ease; }
+.question-bank-panel[open] > summary { border-bottom: 1px solid var(--pebble-gray); background: var(--alabaster); }
+.question-bank-panel[open] > summary::after { margin-top: 5px; transform: rotate(225deg); }
+.question-bank-panel > summary:focus-visible { outline: 2px solid var(--dusty-teal); outline-offset: -4px; border-radius: inherit; }
+.question-bank-panel-heading { display: flex; min-width: 0; flex: 1; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.question-bank-panel-heading > span:first-child { min-width: 0; }
+.question-bank-panel-heading h2 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.035em; }
+.question-bank-panel-heading p { margin: 5px 0 0; color: var(--slate-charcoal); font-size: 12px; line-height: 1.5; }
+.question-bank-panel-heading .badge { flex: none; }
+.question-bank-content { height: min(520px, 62vh); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scroll-behavior: smooth; scrollbar-color: var(--pebble-gray) transparent; scrollbar-width: thin; padding: 0 22px 20px; }
+.question-bank-sticky { position: sticky; z-index: 4; top: 0; padding: 16px 0 14px; border-bottom: 1px solid var(--pebble-gray); background: var(--pure-white); }
+.question-bank-language { margin: 8px 0 0; color: var(--slate-charcoal); font-size: 11px; }
+.question-bank-note { margin: 12px 0 0; padding: 11px 13px; font-size: 11px; }
+.question-bank-sections { display: grid; gap: 9px; margin: 14px 0 0; }
+.question-bank-section { overflow: clip; border: 1px solid var(--pebble-gray); border-radius: 14px; background: var(--pure-white); }
+.question-bank-section > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; color: var(--slate-charcoal); cursor: pointer; font-size: 13px; font-weight: 700; line-height: 1.45; list-style-position: inside; }
+.question-bank-section[open] > summary { border-bottom: 1px solid var(--pebble-gray); background: rgba(184,216,232,.24); }
+.question-bank-section > summary .badge { flex: none; }
+.question-bank-items { display: grid; }
+.question-bank-item { padding: 12px 15px; border-bottom: 1px solid var(--pebble-gray); }
+.question-bank-item:last-child { border-bottom: 0; }
+.question-bank-item p { margin: 0; color: var(--slate-charcoal); font-size: 12px; line-height: 1.55; }
+.question-bank-number { color: var(--muted-navy); font-weight: 800; }
+.question-bank-options-label { margin: 8px 0 0 !important; color: var(--muted-navy) !important; font-size: 10px !important; font-weight: 700; }
+.question-bank-item ul { display: grid; gap: 5px; margin: 9px 0 0; padding-left: 19px; color: var(--slate-charcoal); font-size: 11px; line-height: 1.5; }
+.question-bank-empty { padding: 24px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .pupil-page { display: grid; min-height: 100vh; place-items: center; padding: 20px; }
 .quiz-shell { width: min(620px, 100%); }
 .quiz-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 auto 18px; }
@@ -266,6 +296,8 @@ a { color: inherit; }
   .dashboard-panel > .card-header { padding-right: 17px; padding-left: 17px; }
   .dashboard-panel > :not(.card-header) { margin-right: 17px; margin-left: 17px; }
   .overview-support-grid > .dashboard-panel { height: 250px; min-height: 250px; }
+  .question-bank-panel > summary { padding: 17px; }
+  .question-bank-content { height: min(430px, 58vh); padding: 0 17px 17px; }
   .activity-grid, .group-grid, .round-grid { grid-template-columns: 1fr; }
   .pupil-table th, .pupil-table td { white-space: nowrap; }
   .mobile-nav { position: fixed; z-index: 40; right: 0; bottom: 0; left: 0; display: flex; justify-content: space-around; gap: 3px; padding: 8px 5px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--pebble-gray); background: rgba(250,249,246,.97); backdrop-filter: blur(12px); }

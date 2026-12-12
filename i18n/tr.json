@@ -44,5 +44,6 @@
     { "title": "Dikkatli yardım", "goal": "Saygılı biçimde yardım istemeyi ve sunmayı geliştirmek.", "groupSize": "İkili", "steps": ["Herkes açıklayabileceği bir okul görevi seçer.", "Partneri hangi yardımın işe yarayacağını sorar.", "Görevi üstlenmeden bir adımı açıklayın.", "Rolleri değiştirin."] },
     { "title": "Hareketli yönergeler", "goal": "Düzenleme ve sorumluluk paylaşımını geliştirmek.", "groupSize": "3–4 öğrenci", "steps": ["Pedagog güvenli hareketlerden kısa bir sıra hazırlar.", "Grup sırayı tekrarlar ve bir hareket ekler.", "Sıralamaya birlikte karar verin.", "Her üye gruba bir adım boyunca liderlik eder."] },
     { "title": "Bir kez daha dene", "goal": "Deneyerek ilerlemeyi fark etmek.", "groupSize": "3–4 öğrenci", "steps": ["Basit bir yapma veya çizme görevi seçin.", "Bir kez deneyin ve ne olduğunu not edin.", "Değiştireceğiniz bir şey seçin.", "Yeniden deneyip iki denemeyi karşılaştırın."] }
-  ]
+  ],
+  "questionBankUI": {"title":"Soru bankası","description":"Çocuklarla görüşme için kaynak kılavuzdaki sorular.","sourceLanguage":"Tüm sorular Makedonca gösterilir.","referenceNote":"Kaynak anket; ruh sağlığı, güvenlik ve sağlık dahil hassas konular içerir. Öğrenciler soruları atlayabilir. Dikkatli değerlendirme ve uygun uzman desteğiyle kullanın. Bu bir başvuru materyalidir ve etkin quize otomatik olarak eklenmez.","search":"Soru veya konu ara","questionCount":"{count} soru","options":"Önerilen yanıtlar","empty":"Aramanızla eşleşen soru bulunamadı."}
 }

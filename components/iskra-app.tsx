@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import mk from "@/i18n/mk.json";
 import sq from "@/i18n/sq.json";
 import tr from "@/i18n/tr.json";
+import questionBank from "@/lib/question-bank.json";
 import { setLanguage, useLanguage } from "@/lib/language";
 import { calculateStrengths, pupilsWithoutMutualChoice } from "@/lib/logic";
 import type { IskraData, Language, Pupil, QuizOption, Signal, Strength } from "@/lib/types";
@@ -14,6 +15,8 @@ type Copy = typeof mk;
 type BrowserData = Omit<IskraData, "pupils"> & { pupils: Omit<Pupil, "accessCodeHash">[] };
 type CodesView = { classCode: string; pupils: { firstName: string; code: string; consentGiven: boolean }[] };
 type EditableQuizQuestion = { id: string; kind: "situation" | "belonging" | "custom"; content: Record<Language, string>; options: Record<Language, QuizOption[]> };
+type ReferenceQuestion = { number: string; prompt: string; options?: string[] };
+type ReferenceSection = { id: string; title: string; items: ReferenceQuestion[] };
 const languages: Language[] = ["mk", "sq", "tr"];
 const translations: Record<Language, Copy> = { mk, sq: sq as Copy, tr: tr as Copy };
 const navKeys: View[] = ["overview", "pupils", "rounds", "groups", "activities", "comparison"];
@@ -353,8 +356,15 @@ function PupilsView({ data, copy, onAction, onToast, onPrintCodes }: { data: Bro
 }
 
 function RoundsView({ data, copy, language, onAction, onOpenEditor, onToast }: { data: BrowserData; copy: Copy; language: Language; onAction: (url: string, method?: string, body?: unknown, success?: string) => Promise<void>; onOpenEditor: () => void; onToast: (message: string) => void }) {
+  const [questionSearch, setQuestionSearch] = useState("");
   const activeRound = currentRound(data);
   const questionsLocked = Boolean(activeRound && data.answers.some((answer) => answer.roundId === activeRound.id));
+  const normalizedQuestionSearch = questionSearch.trim().toLocaleLowerCase();
+  const visibleQuestionSections = (questionBank.sections as unknown as ReferenceSection[]).map((section) => ({
+    ...section,
+    items: section.items.filter((item) => `${item.prompt} ${item.options?.join(" ") ?? ""} ${section.title}`.toLocaleLowerCase().includes(normalizedQuestionSearch)),
+  })).filter((section) => section.items.length > 0);
+  const visibleQuestionCount = visibleQuestionSections.reduce((total, section) => total + section.items.length, 0);
   const startRound = async () => {
     try { await onAction("/api/rounds", "POST", undefined, copy.rounds.start); onOpenEditor(); }
     catch { onToast(copy.common.error); }
@@ -368,6 +378,23 @@ function RoundsView({ data, copy, language, onAction, onOpenEditor, onToast }: {
     <PageHeading title={copy.rounds.title} subtitle={copy.rounds.subtitle} aside={<button className="button" onClick={() => void startRound()}><Icon name="calendar" size={15} />{copy.rounds.start}</button>} />
     {data.rounds.length ? <div className="round-grid">{[...data.rounds].sort((first, second) => second.number - first.number).map((round) => <article className="round-card" key={round.id}><span className="round-number">{fill(copy.overview.roundSummary, { number: round.number })}</span><h3>{fill(copy.overview.roundSummary, { number: round.number })}</h3><p>{new Intl.DateTimeFormat(language === "mk" ? "mk-MK" : language === "sq" ? "sq-AL" : "tr-TR", { dateStyle: "medium" }).format(new Date(`${round.date}T12:00:00`))} · {round.status === "open" ? copy.rounds.open : copy.rounds.closed}</p><div className="round-actions">{round.status === "open" && <button className="button secondary small" disabled={questionsLocked} onClick={onOpenEditor}>{copy.rounds.editQuestions}</button>}</div></article>)}</div> : <div className="card empty-state">{copy.rounds.empty}</div>}
     <section className="card" style={{ marginTop: 16 }}><div className="card-header"><div><h2>{copy.rounds.questions}</h2><p>{questionsLocked ? copy.rounds.questionsLocked : copy.rounds.questionsHint} {copy.rounds.editNotice}</p></div><button className="button secondary" disabled={questionsLocked} onClick={onOpenEditor}>{copy.rounds.editQuestions}</button></div><div className="note-banner"><Icon name="info" size={16} /><span>{questionsLocked ? copy.rounds.questionsLocked : copy.rounds.questionsHint}</span></div></section>
+    <details className="card question-bank-panel" aria-labelledby="question-bank-title">
+      <summary className="question-bank-panel-summary">
+        <span className="question-bank-panel-heading">
+          <span><h2 id="question-bank-title">{copy.questionBankUI.title}</h2><p>{copy.questionBankUI.description}</p></span>
+          <span className="badge">{fill(copy.questionBankUI.questionCount, { count: visibleQuestionCount })}</span>
+        </span>
+      </summary>
+      <div className="question-bank-content">
+        <div className="question-bank-sticky">
+          <label className="visually-hidden" htmlFor="question-bank-search">{copy.questionBankUI.search}</label>
+          <input id="question-bank-search" className="input" type="search" placeholder={copy.questionBankUI.search} value={questionSearch} onChange={(event) => setQuestionSearch(event.target.value)} />
+          <p className="question-bank-language">{copy.questionBankUI.sourceLanguage}</p>
+          <div className="note-banner question-bank-note"><Icon name="info" size={15} /><span>{copy.questionBankUI.referenceNote}</span></div>
+        </div>
+        {visibleQuestionSections.length === 0 ? <div className="empty-state question-bank-empty">{copy.questionBankUI.empty}</div> : <div className="question-bank-sections">{visibleQuestionSections.map((section) => <details className="question-bank-section" key={section.id}><summary><span>{section.title}</span><span className="badge">{fill(copy.questionBankUI.questionCount, { count: section.items.length })}</span></summary><div className="question-bank-items">{section.items.map((item) => <article className="question-bank-item" key={`${section.id}-${item.number}`}><p><span className="question-bank-number">{item.number}.</span> {item.prompt}</p>{item.options && <><p className="question-bank-options-label">{copy.questionBankUI.options}</p><ul>{item.options.map((option, index) => <li key={index}>{option.replace(/^\[\s*[АБВ]\s*\]\s*/, "")}</li>)}</ul></>}</article>)}</div></details>)}</div>}
+      </div>
+    </details>
     <section className="card" style={{ marginTop: 16, borderColor: "rgba(166,92,60,.3)" }}><div className="card-header"><div><h2>{copy.rounds.deleteClass}</h2><p>{copy.rounds.deleteClassPrompt}</p></div><button className="button danger" onClick={() => void deleteClass()}>{copy.pupils.delete}</button></div></section>
   </>;
 }
