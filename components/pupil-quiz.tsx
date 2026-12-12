@@ -9,7 +9,7 @@ import { getLanguage, setLanguage, useLanguage } from "@/lib/language";
 import type { Language } from "@/lib/types";
 
 type Copy = typeof mk;
-type QuizItem = { id: string; kind: "situation" | "belonging" | "choice"; prompt: string; answers: { id: string; label: string; strength?: string }[] };
+type QuizItem = { id: string; kind: "situation" | "belonging" | "choice" | "custom"; prompt: string; answers: { id: string; label: string; strength?: string }[] };
 type QuizData = { pupil: { id: string; firstName: string }; round: { id: string; number: number }; questions: QuizItem[]; classmates: { id: string; firstName: string }[]; submitted?: boolean };
 const translations: Record<Language, Copy> = { mk, sq: sq as Copy, tr: tr as Copy };
 

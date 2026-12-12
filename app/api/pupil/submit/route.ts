@@ -1,31 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { classifySignal } from "@/lib/logic";
-import type { PupilAnswer, PeerChoice } from "@/lib/types";
+import { validateQuizAnswers } from "@/lib/questions";
+import type { PupilAnswer, PeerChoice, QuizQuestion } from "@/lib/types";
 import { adminDb, cloneDemoData, getDemoStore } from "@/lib/server/repository";
 import { requirePupil } from "@/lib/server/session";
-import mk from "@/i18n/mk.json";
 
 type Submission = { answers?: { questionId: string; answerKey: string }[]; choices?: string[]; askedToTalk?: boolean };
-type QuizDefinition = { id: string; kind: string; answers: { id: string; label: string; strength?: string }[] };
-const questionById = new Map(mk.quizQuestions.map((question): [string, QuizDefinition] => [question.id, question]));
-const belongingKeys = new Set(["always", "sometimes", "rarely", "prefer_not"]);
-
-function validateSubmission(body: Submission, pupilId: string, classmateIds: Set<string>) {
-  if (!Array.isArray(body.answers) || body.answers.length !== 10 || !Array.isArray(body.choices) || body.choices.length !== 2) return null;
-  if (new Set(body.answers.map((answer) => answer.questionId)).size !== 10 || new Set(body.choices).size !== 2) return null;
-  if (body.choices.some((id) => !classmateIds.has(id) || id === pupilId)) return null;
-  const checked = [] as { questionId: string; answerKey: string; strength?: string }[];
-  for (const answer of body.answers) {
-    const question = questionById.get(answer.questionId);
-    if (!question || question.kind === "choice") return null;
-    const option = question.answers.find((candidate) => candidate.id === answer.answerKey);
-    if (!option) return null;
-    if (question.kind === "belonging" && !belongingKeys.has(answer.answerKey)) return null;
-    checked.push({ questionId: answer.questionId, answerKey: answer.answerKey, strength: option.strength });
-  }
-  return checked;
-}
 
 export async function POST(request: Request) {
   const session = await requirePupil();
@@ -44,7 +25,7 @@ export async function POST(request: Request) {
       const pupil = data.pupils.find((candidate) => candidate.id === session.pupilId && candidate.consentGiven);
       if (!pupil || data.class.id !== session.classId || !round) return NextResponse.json({ error: "Pupil session is no longer active." }, { status: 401 });
       const classmateIds = new Set(data.pupils.filter((candidate) => candidate.consentGiven).map((candidate) => candidate.id));
-      const checked = validateSubmission(body, pupil.id, classmateIds);
+      const checked = validateQuizAnswers(body.answers, body.choices, pupil.id, classmateIds, data.questions);
       if (!checked) return NextResponse.json({ error: "invalid_submission" }, { status: 400 });
       store.data.answers = store.data.answers.filter((answer) => !(answer.pupilId === pupil.id && answer.roundId === round.id));
       store.data.peerChoices = store.data.peerChoices.filter((choice) => !(choice.pupilId === pupil.id && choice.roundId === round.id));
@@ -68,14 +49,19 @@ export async function POST(request: Request) {
       db.from("rounds").select("id,round_number,label,round_date,status").eq("id", roundId).maybeSingle(),
       db.from("pupils").select("id,consent_given").eq("id", session.pupilId).eq("class_id", session.classId).eq("consent_given", true).single(),
       db.from("pupils").select("id").eq("class_id", session.classId).eq("consent_given", true),
-      db.from("questions").select("id,question_key").eq("round_id", roundId),
+      db.from("questions").select("id,question_key,kind,options_json").eq("round_id", roundId),
       db.from("classes").select("simulated").eq("id", session.classId).single(),
     ]);
     if (!roundResult.data || pupilResult.error || classMetadata.error || !classMetadata.data) return NextResponse.json({ error: "Pupil session is no longer active." }, { status: 401 });
     if (classPupils.error || questionRows.error) throw classPupils.error ?? questionRows.error;
     const round = { id: roundResult.data.id, number: roundResult.data.round_number, label: roundResult.data.label, date: roundResult.data.round_date, status: "open" as const };
     const classmateIds = new Set((classPupils.data ?? []).map((candidate) => candidate.id));
-    const checked = validateSubmission(body, session.pupilId, classmateIds);
+    const answerableQuestions = (questionRows.data ?? []).map((question) => ({
+      id: question.question_key,
+      kind: question.kind as QuizQuestion["kind"],
+      options: question.options_json as QuizQuestion["options"],
+    }));
+    const checked = validateQuizAnswers(body.answers, body.choices, session.pupilId, classmateIds, answerableQuestions);
     if (!checked) return NextResponse.json({ error: "invalid_submission" }, { status: 400 });
     const questionIds = new Map((questionRows.data ?? []).map((question) => [question.question_key, question.id]));
     if (checked.some((answer) => !questionIds.has(answer.questionId))) return NextResponse.json({ error: "invalid_submission" }, { status: 400 });

@@ -131,7 +131,7 @@ export async function loadPedagogueData(userId: string): Promise<IskraData> {
   const currentRound = [...rounds].reverse().find((round) => round.status === "open") ?? [...rounds].at(-1);
   const [pupilResult, questionResult, answerResult, choiceResult, helpResult, signalResult, activityResult, classActivityResult, groupResult] = await Promise.all([
     db.from("pupils").select("id,first_name,access_code_hash,consent_given").eq("class_id", classRow.id),
-    db.from("questions").select("id,round_id,question_key,kind,position,editable,content_json").eq("class_id", classRow.id).order("position"),
+    db.from("questions").select("id,round_id,question_key,kind,position,editable,content_json,options_json").eq("class_id", classRow.id).order("position"),
     db.from("answers").select("pupil_id,round_id,question_id,answer_key,strength_key").in("round_id", roundIds),
     db.from("peer_choices").select("pupil_id,round_id,selected_pupil_id,choice_order").in("round_id", roundIds),
     db.from("help_requests").select("id,pupil_id,round_id,created_at").in("round_id", roundIds),
@@ -158,7 +158,7 @@ export async function loadPedagogueData(userId: string): Promise<IskraData> {
     class: { id: classRow.id, name: classRow.name, grade: classRow.grade, code: classRow.class_code, simulated: classRow.simulated },
     pupils: (pupilResult.data ?? []).map((pupil) => ({ id: pupil.id, firstName: pupil.first_name, accessCodeHash: pupil.access_code_hash, consentGiven: pupil.consent_given })),
     rounds: rounds.map((round) => ({ id: round.id, number: round.round_number, label: round.label, date: round.round_date, status: round.status })),
-    questions: (questionResult.data ?? []).filter((question) => question.round_id === currentRound?.id).map((question) => ({ id: question.question_key, kind: question.kind, position: question.position, promptKey: question.question_key, editable: question.editable, content: question.content_json as Partial<Record<Language, string>> })),
+    questions: (questionResult.data ?? []).filter((question) => question.round_id === currentRound?.id).map((question) => ({ id: question.question_key, kind: question.kind, position: question.position, promptKey: question.question_key, editable: question.editable, content: question.content_json as Partial<Record<Language, string>>, options: question.options_json as IskraData["questions"][number]["options"] })),
     answers: (answerResult.data ?? []).filter((answer) => questionIds.has(answer.question_id)).map((answer) => ({ pupilId: answer.pupil_id, roundId: answer.round_id, questionId: questionIds.get(answer.question_id)!, answerKey: answer.answer_key, strength: answer.strength_key as Strength | undefined })),
     peerChoices: (choiceResult.data ?? []).map((choice) => ({ pupilId: choice.pupil_id, roundId: choice.round_id, selectedPupilId: choice.selected_pupil_id, choiceOrder: choice.choice_order as 1 | 2 })),
     helpRequests: (helpResult.data ?? []).map((request) => ({ id: request.id, pupilId: request.pupil_id, roundId: request.round_id, createdAt: request.created_at })),

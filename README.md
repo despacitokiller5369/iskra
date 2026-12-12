@@ -26,7 +26,7 @@ All demo pupils have parental consent enabled. In the roster, a pedagogue can ad
 ## Supabase setup
 
 1. Create a Supabase project and a pedagogue account in Supabase Auth.
-2. Apply every migration in `supabase/migrations/` (`0001_iskra.sql`, then `0002_atomic_operations.sql`) in the Supabase SQL editor or with the Supabase CLI.
+2. Apply every migration in `supabase/migrations/` (`0001_iskra.sql`, `0002_atomic_operations.sql`, then `0003_expand_quiz_questions.sql`) in the Supabase SQL editor or with the Supabase CLI.
 3. Copy `.env.example` to `.env.local` and set the Supabase URL, anon key, service role key, and a long random `SESSION_SECRET`.
 4. Set `DEMO_MODE=false` to require email/password sign-in and disable the simulated educator session.
 5. Start the app and sign in. A new account receives an empty grade 6 class and a first open quiz round.
@@ -65,6 +65,7 @@ Pupil codes are stored as SHA-256 hashes. Printing codes in a Supabase-backed cl
 ## Main flows
 
 - Pedagogue: overview, pupils and consent, printable codes, quiz rounds, signals and follow-ups, group suggestions with drag-and-drop edits, activity approval, and round comparison.
+- Quiz builder: edit the active round before responses arrive, add optional school-belonging prompts, and create multilingual multiple-choice questions with 2–6 answers. Added questions are not scored for strengths; pupil answers remain choice-only. Health-screening and diagnostic sections of the source PDF are excluded.
 - Pupil: language choice, class and personal codes, consent check, one question per screen, progress, two positive classmate choices, and a persistent request-to-talk control.
 - Pupil endpoints return only that pupil's quiz questions and the classmate first names needed for choices. Educator data endpoints reject a signed pupil session.
 - Signals: a talk request is due in two school days; Talk is due in five school days; Observe is due in seven calendar days. "I'd rather not say" is excluded. The pedagogue records follow-up manually.

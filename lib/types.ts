@@ -3,6 +3,7 @@ export type Strength = "helping" | "cooperation" | "persistence" | "curiosity" |
 export type BelongingAnswer = "always" | "sometimes" | "rarely" | "prefer_not";
 export type SignalType = "talk" | "observe" | "requested";
 export type ActivityStatus = "suggested" | "approved" | "done";
+export type QuizOption = { id: string; label: string; strength?: Strength };
 
 export type Pupil = {
   id: string;
@@ -13,12 +14,12 @@ export type Pupil = {
 
 export type QuizQuestion = {
   id: string;
-  kind: "situation" | "belonging" | "choice";
+  kind: "situation" | "belonging" | "choice" | "custom";
   position: number;
   promptKey: string;
   editable: boolean;
   content?: Partial<Record<Language, string>>;
-  options?: { key: string; strength?: Strength }[];
+  options?: Partial<Record<Language, QuizOption[]>>;
 };
 
 export type PupilAnswer = {

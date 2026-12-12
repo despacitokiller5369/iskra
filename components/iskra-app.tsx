@@ -7,12 +7,14 @@ import sq from "@/i18n/sq.json";
 import tr from "@/i18n/tr.json";
 import { setLanguage, useLanguage } from "@/lib/language";
 import { calculateStrengths, pupilsWithoutMutualChoice } from "@/lib/logic";
-import type { IskraData, Language, Pupil, Signal, Strength } from "@/lib/types";
+import type { IskraData, Language, Pupil, QuizOption, Signal, Strength } from "@/lib/types";
 
 type View = "overview" | "pupils" | "rounds" | "groups" | "activities" | "comparison";
 type Copy = typeof mk;
 type BrowserData = Omit<IskraData, "pupils"> & { pupils: Omit<Pupil, "accessCodeHash">[] };
 type CodesView = { classCode: string; pupils: { firstName: string; code: string; consentGiven: boolean }[] };
+type EditableQuizQuestion = { id: string; kind: "situation" | "belonging" | "custom"; content: Record<Language, string>; options: Record<Language, QuizOption[]> };
+const languages: Language[] = ["mk", "sq", "tr"];
 const translations: Record<Language, Copy> = { mk, sq: sq as Copy, tr: tr as Copy };
 const navKeys: View[] = ["overview", "pupils", "rounds", "groups", "activities", "comparison"];
 
@@ -321,7 +323,7 @@ function RoundsView({ data, copy, language, onAction, onOpenEditor, onToast }: {
   const activeRound = currentRound(data);
   const questionsLocked = Boolean(activeRound && data.answers.some((answer) => answer.roundId === activeRound.id));
   const startRound = async () => {
-    try { await onAction("/api/rounds", "POST", undefined, copy.rounds.start); }
+    try { await onAction("/api/rounds", "POST", undefined, copy.rounds.start); onOpenEditor(); }
     catch { onToast(copy.common.error); }
   };
   const deleteClass = async () => {
@@ -465,17 +467,93 @@ function CodesModal({ codes, copy, onClose, onToast }: { codes: CodesView; copy:
 }
 
 function QuestionEditor({ data, copy, language, onClose, onAction }: { data: BrowserData; copy: Copy; language: Language; onClose: () => void; onAction: (url: string, method?: string, body?: unknown, success?: string) => Promise<void> }) {
-  const [prompts, setPrompts] = useState<Record<string, string>>(() => Object.fromEntries(copy.quizQuestions.filter((question) => question.kind !== "choice").map((question) => [question.id, data.questions.find((item) => item.id === question.id)?.content?.[language] || question.prompt])));
+  const coreIds = new Set(copy.quizQuestions.filter((question) => question.kind !== "choice").map((question) => question.id));
+  const [questions, setQuestions] = useState<EditableQuizQuestion[]>(() => data.questions.filter((question) => question.kind !== "choice").sort((first, second) => first.position - second.position).map((question) => ({
+    id: question.id,
+    kind: question.kind as EditableQuizQuestion["kind"],
+    content: Object.fromEntries(languages.map((key) => [key, question.content?.[key] ?? ""])) as Record<Language, string>,
+    options: Object.fromEntries(languages.map((key) => [key, question.options?.[key]?.map((option) => ({ ...option })) ?? []])) as Record<Language, QuizOption[]>,
+  })));
+  const [editingLanguage, setEditingLanguage] = useState<Language>(language);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const maxAnswerableQuestions = 28;
+  const canAddQuestion = questions.length < maxAnswerableQuestions;
+
+  const updateQuestion = (questionId: string, update: (question: EditableQuizQuestion) => EditableQuizQuestion) => {
+    setQuestions((current) => current.map((question) => question.id === questionId ? update(question) : question));
+  };
+
+  const updatePrompt = (questionId: string, prompt: string) => updateQuestion(questionId, (question) => ({ ...question, content: { ...question.content, [editingLanguage]: prompt } }));
+
+  const addPreset = (presetId: string) => {
+    if (!canAddQuestion) { setError(copy.questionBuilder.maxQuestions); return; }
+    if (questions.some((question) => question.id === presetId)) return;
+    const content = Object.fromEntries(languages.map((key) => [key, translations[key].questionBank.find((question) => question.id === presetId)!.prompt])) as Record<Language, string>;
+    const options = Object.fromEntries(languages.map((key) => [key, translations[key].quizQuestions.find((question) => question.id === "belonging1")!.answers.map((answer) => ({ ...answer }))])) as Record<Language, QuizOption[]>;
+    setQuestions((current) => [...current, { id: presetId, kind: "belonging", content, options }]);
+    setError("");
+  };
+
+  const addCustomQuestion = () => {
+    if (!canAddQuestion) { setError(copy.questionBuilder.maxQuestions); return; }
+    const questionId = `custom-${window.crypto.randomUUID()}`;
+    const optionIds = [window.crypto.randomUUID(), window.crypto.randomUUID()].map((id) => `answer-${id}`);
+    const options = Object.fromEntries(languages.map((key) => [key, optionIds.map((id) => ({ id, label: "" }))])) as Record<Language, QuizOption[]>;
+    setQuestions((current) => [...current, { id: questionId, kind: "custom", content: { mk: "", sq: "", tr: "" }, options }]);
+    setEditingLanguage(language);
+    setError("");
+  };
+
+  const addAnswer = (questionId: string) => {
+    const answerId = `answer-${window.crypto.randomUUID()}`;
+    updateQuestion(questionId, (question) => ({ ...question, options: Object.fromEntries(languages.map((key) => [key, [...question.options[key], { id: answerId, label: "" }]])) as Record<Language, QuizOption[]> }));
+  };
+
+  const updateAnswer = (questionId: string, answerId: string, label: string) => updateQuestion(questionId, (question) => ({
+    ...question,
+    options: { ...question.options, [editingLanguage]: question.options[editingLanguage].map((answer) => answer.id === answerId ? { ...answer, label } : answer) },
+  }));
+
+  const removeAnswer = (questionId: string, answerId: string) => updateQuestion(questionId, (question) => ({
+    ...question,
+    options: Object.fromEntries(languages.map((key) => [key, question.options[key].filter((answer) => answer.id !== answerId)])) as Record<Language, QuizOption[]>,
+  }));
+
   const save = async () => {
+    if (questions.length > maxAnswerableQuestions) { setError(copy.questionBuilder.maxQuestions); return; }
+    for (const question of questions) {
+      if (languages.some((key) => !question.content[key].trim())) { setError(copy.questionBuilder.translationsRequired); return; }
+      if (question.kind === "custom") {
+        const optionsByLanguage = languages.map((key) => question.options[key]);
+        if (optionsByLanguage.some((options) => options.length < 2)) { setError(copy.questionBuilder.minAnswers); return; }
+        if (optionsByLanguage.some((options) => options.length > 6)) { setError(copy.questionBuilder.maxAnswers); return; }
+        if (optionsByLanguage.some((options) => options.some((option) => !option.label.trim()))) { setError(copy.questionBuilder.translationsRequired); return; }
+      }
+    }
     setSaving(true);
     setError("");
     try {
-      await onAction("/api/rounds/questions", "PATCH", { language, questions: Object.entries(prompts).map(([id, prompt]) => ({ id, prompt })) }, copy.rounds.editSaved);
+      await onAction("/api/rounds/questions", "PATCH", { questions: questions.map((question) => ({ id: question.id, kind: question.kind, content: question.content, ...(question.kind === "custom" ? { options: question.options } : {}) })) }, copy.rounds.editSaved);
       onClose();
-    } catch { setError(copy.common.error); }
+    } catch (caught) { setError(caught instanceof Error && caught.message === "questions_locked" ? copy.rounds.questionsLocked : copy.common.error); }
     finally { setSaving(false); }
   };
-  return <div className="modal-backdrop no-print" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="question-editor-title"><div className="modal-heading"><div><h2 id="question-editor-title">{copy.rounds.editTitle}</h2><p>{copy.rounds.editNotice}</p></div><button className="icon-button" aria-label={copy.common.close} onClick={onClose}><Icon name="close" /></button></div><div style={{ display: "grid", gap: 13, maxHeight: "60vh", overflow: "auto" }}>{copy.quizQuestions.filter((question) => question.kind !== "choice").map((question, index) => <div key={question.id}><label className="field-label" htmlFor={`question-edit-${question.id}`}>{index + 1}. {copy.rounds.questions}</label><textarea id={`question-edit-${question.id}`} className="textarea" maxLength={240} value={prompts[question.id]} onChange={(event) => setPrompts({ ...prompts, [question.id]: event.target.value })} /></div>)}</div>{error && <p className="login-error" style={{ marginTop: 12 }}>{error}</p>}<div className="modal-footer"><button className="button secondary" onClick={onClose}>{copy.common.cancel}</button><button className="button" disabled={saving} onClick={() => void save()}>{saving ? copy.common.loading : copy.common.save}</button></div></section></div>;
+  const availablePresets = copy.questionBank.filter((preset) => !questions.some((question) => question.id === preset.id));
+  return <div className="modal-backdrop no-print" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="modal question-editor-modal" role="dialog" aria-modal="true" aria-labelledby="question-editor-title"><div className="modal-heading"><div><h2 id="question-editor-title">{copy.questionBuilder.title}</h2><p>{copy.questionBuilder.description}</p></div><button className="icon-button" aria-label={copy.common.close} onClick={onClose}><Icon name="close" /></button></div>
+    <div className="question-editor-toolbar"><div className="question-language-tabs" role="group" aria-label={copy.quiz.language}>{languages.map((key) => <button type="button" key={key} className={`button small ${editingLanguage === key ? "" : "secondary"}`} onClick={() => setEditingLanguage(key)}>{translations[key].meta.languageName}</button>)}</div><p className="question-editor-note">{copy.questionBuilder.safeNote}</p></div>
+    <div className="question-editor-list">{questions.map((question, index) => {
+      const isCore = coreIds.has(question.id);
+      const answerOptions = question.options[editingLanguage] ?? [];
+      return <article className="question-editor-item" key={question.id}><div className="question-editor-heading"><strong>{index + 1}. {copy.questionBuilder.prompt}</strong>{!isCore && <button type="button" className="button danger small" onClick={() => setQuestions((current) => current.filter((item) => item.id !== question.id))}>{copy.questionBuilder.removeQuestion}</button>}</div>
+        <textarea id={`question-editor-${question.id}`} className="textarea" maxLength={240} aria-label={`${copy.questionBuilder.prompt} ${index + 1}`} value={question.content[editingLanguage]} readOnly={question.id.startsWith("belonging5") || question.id.startsWith("belonging6")} onChange={(event) => updatePrompt(question.id, event.target.value)} />
+        <div className="question-answer-list"><div className="field-label">{copy.questionBuilder.answers}</div>{question.kind === "custom" ? answerOptions.map((answer, answerIndex) => <div className="question-answer-row" key={answer.id}><label className="sr-only" htmlFor={`answer-${question.id}-${answer.id}`}>{copy.questionBuilder.answers} {answerIndex + 1}</label><input id={`answer-${question.id}-${answer.id}`} className="input" maxLength={120} value={answer.label} onChange={(event) => updateAnswer(question.id, answer.id, event.target.value)} />{answerOptions.length > 2 && <button type="button" className="button danger small" onClick={() => removeAnswer(question.id, answer.id)}>{copy.questionBuilder.removeAnswer}</button>}</div>) : <div className="question-answer-preview">{answerOptions.map((answer) => <span className="badge" key={answer.id}>{answer.label}</span>)}</div>}
+          {question.kind === "custom" && answerOptions.length < 6 && <button type="button" className="button secondary small" onClick={() => addAnswer(question.id)}>{copy.questionBuilder.addAnswer}</button>}
+        </div>
+      </article>;
+    })}</div>
+    <section className="prepared-question-section"><div><h3>{copy.questionBuilder.preparedTitle}</h3><p>{copy.questionBuilder.preparedDescription}</p></div>{availablePresets.map((preset) => <div className="prepared-question-row" key={preset.id}><span>{preset.prompt}</span><button type="button" className="button secondary small" disabled={!canAddQuestion} onClick={() => addPreset(preset.id)}>{copy.questionBuilder.addPrepared}</button></div>)}{availablePresets.length === 0 && <p className="signal-meta">{copy.questionBuilder.allPreparedAdded}</p>}</section>
+    <button type="button" className="button secondary question-add-custom" disabled={!canAddQuestion} onClick={addCustomQuestion}>{copy.questionBuilder.addCustom}</button>
+    {questions.length >= maxAnswerableQuestions && <p className="signal-meta">{copy.questionBuilder.maxQuestions}</p>}
+    {error && <p className="login-error" style={{ marginTop: 12 }} role="alert">{error}</p>}<div className="modal-footer"><button className="button secondary" onClick={onClose}>{copy.common.cancel}</button><button className="button" disabled={saving} onClick={() => void save()}>{saving ? copy.common.loading : copy.common.save}</button></div></section></div>;
 }

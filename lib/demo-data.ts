@@ -2,10 +2,13 @@ import type { Activity, IskraData, PeerChoice, PupilAnswer, Strength } from "@/l
 import { addSchoolDays, classifySignal } from "@/lib/logic";
 import activityCatalog from "@/activity-catalog.json";
 import mk from "@/i18n/mk.json";
+import sq from "@/i18n/sq.json";
+import tr from "@/i18n/tr.json";
 
 const names = ["Marko", "Ana", "Elena", "David", "Sara", "Filip", "Mila", "Stefan", "Lina", "Nikola", "Lea", "Andrej", "Teona", "Petar", "Jana", "Damjan", "Ema", "Bojan", "Nina", "Viktor", "Iva", "Matej", "Mia", "Aleks", "Dora"];
 const situations = ["situation1", "situation2", "situation3", "situation4", "situation5", "situation6"];
 const belonging = ["belonging1", "belonging2", "belonging3", "belonging4"];
+const localeFiles = { mk, sq, tr };
 
 function dateDaysAgo(days: number): string {
   const date = new Date();
@@ -21,12 +24,15 @@ export function createDemoData(): IskraData {
     { id: "round-1", number: 1, label: "Round 1", date: dateDaysAgo(49), status: "closed" as const },
     { id: "round-2", number: 2, label: "Round 2", date: dateDaysAgo(7), status: "open" as const },
   ];
-  const questions = [
-    ...situations.map((promptKey, index) => ({ id: promptKey, kind: "situation" as const, position: index + 1, promptKey, editable: true })),
-    ...belonging.map((promptKey, index) => ({ id: promptKey, kind: "belonging" as const, position: index + 7, promptKey, editable: true })),
-    { id: "firstChoice", kind: "choice" as const, position: 11, promptKey: "firstChoice", editable: false },
-    { id: "secondChoice", kind: "choice" as const, position: 12, promptKey: "secondChoice", editable: false },
-  ];
+  const questions = mk.quizQuestions.map((question, index) => ({
+    id: question.id,
+    kind: question.kind as "situation" | "belonging" | "choice",
+    position: index + 1,
+    promptKey: question.id,
+    editable: question.kind !== "choice",
+    content: Object.fromEntries((Object.keys(localeFiles) as (keyof typeof localeFiles)[]).map((language) => [language, localeFiles[language].quizQuestions[index].prompt])),
+    options: Object.fromEntries((Object.keys(localeFiles) as (keyof typeof localeFiles)[]).map((language) => [language, localeFiles[language].quizQuestions[index].answers.map((answer) => ({ id: answer.id, label: answer.label, ...("strength" in answer && typeof answer.strength === "string" ? { strength: answer.strength as Strength } : {}) }))])),
+  }));
   const answers: PupilAnswer[] = [];
   const peerChoices: PeerChoice[] = [];
   for (const round of rounds) {
