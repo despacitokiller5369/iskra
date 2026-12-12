@@ -19,7 +19,7 @@ function Icon({ size = 18 }: { size?: number }) {
 
 export default function PupilQuiz() {
   const language = useLanguage();
-  const [phase, setPhase] = useState<"login" | "notice" | "quiz" | "complete">("login");
+  const [phase, setPhase] = useState<"login" | "notice" | "quiz" | "review" | "complete">("login");
   const [classCode, setClassCode] = useState(mk.quiz.demoClassCode);
   const [personalCode, setPersonalCode] = useState(mk.quiz.demoPersonalCode);
   const [quiz, setQuiz] = useState<QuizData | null>(null);
@@ -109,6 +109,11 @@ export default function PupilQuiz() {
       setCurrentQuestion(currentQuestion + 1);
       return;
     }
+    setPhase("review");
+  };
+
+  const submitAnswers = async () => {
+    if (!quiz) return;
     setBusy(true);
     setError("");
     try {
@@ -154,20 +159,31 @@ export default function PupilQuiz() {
     {exitError && <p className="quiz-exit-error" role="alert">{exitError}</p>}
     <section className="quiz-card">
       {phase === "login" && <>
-        <h1>{copy.quiz.title}</h1><p className="quiz-intro">{copy.quiz.enterCodes}</p>
+        <h1>{copy.quiz.title}</h1><p className="quiz-intro">{copy.quiz.enterCodes}</p><div className="notice-box access-notice">{copy.quiz.sharingNotice}</div>
         <form className="login-fields" onSubmit={(event) => void signIn(event)}><div><label className="field-label" htmlFor="class-code">{copy.quiz.classCode}</label><input id="class-code" className="input" autoComplete="off" autoCapitalize="characters" value={classCode} onChange={(event) => setClassCode(event.target.value)} required /></div><div><label className="field-label" htmlFor="personal-code">{copy.quiz.personalCode}</label><input id="personal-code" className="input" autoComplete="one-time-code" autoCapitalize="characters" value={personalCode} onChange={(event) => setPersonalCode(event.target.value)} required /></div>{error && <p className="login-error">{error}</p>}<button className="button" type="submit" disabled={busy}>{busy ? copy.common.loading : copy.quiz.continue}<Icon size={15} /></button></form>
       </>}
       {phase === "notice" && <>
-        <div className="eyebrow">{copy.quiz.pupilName}: {quiz?.pupil.firstName}</div><h1>{copy.quiz.title}</h1><div className="notice-box">{copy.quiz.notice}</div>{error && <p className="login-error">{error}</p>}<button className="button" style={{ width: "100%" }} onClick={() => setPhase("quiz")}>{copy.quiz.start}<Icon size={15} /></button>
+        <div className="eyebrow">{copy.quiz.pupilName}: {quiz?.pupil.firstName}</div><h1>{copy.quiz.title}</h1><div className="notice-box">{copy.quiz.sharingNotice}</div>{error && <p className="login-error">{error}</p>}<button className="button" style={{ width: "100%" }} onClick={() => setPhase("quiz")}>{copy.quiz.start}<Icon size={15} /></button>
         <button className="quiz-talk" onClick={() => void requestTalk()}><Icon size={16} />{copy.quiz.talk}</button>{talkStatus === "sent" && <div className="signal-meta" style={{ textAlign: "center", marginTop: 8 }}>{copy.quiz.talkSent}</div>}{talkStatus === "error" && <div className="login-error" style={{ textAlign: "center", marginTop: 8 }}>{copy.quiz.requestNotSent}</div>}
       </>}
       {phase === "quiz" && question && <>
         <div className="quiz-progress-label"><span>{fillQuestionCount(copy.quiz.questionOf, currentQuestion + 1, questionCount)}</span><span>{Math.round(progress)}%</span></div><div className="quiz-progress" aria-label={copy.quiz.questionOf}><span style={{ width: `${progress}%` }} /></div>
         <h1 className="quiz-question">{question.prompt}</h1>
-        {question.kind === "choice" ? <div><label className="field-label" htmlFor={`choice-${question.id}`}>{question.id === "firstChoice" ? copy.quiz.chooseFirst : copy.quiz.chooseSecond}</label><select className="select choice-select" id={`choice-${question.id}`} value={responses[question.id] ?? ""} onChange={(event) => setResponses({ ...responses, [question.id]: event.target.value })} required><option value="">{copy.quiz.choosePlaceholder}</option>{quiz?.classmates.filter((pupil) => question.id !== "secondChoice" || pupil.id !== choiceOne).map((pupil) => <option key={pupil.id} value={pupil.id}>{pupil.firstName}</option>)}</select></div> : <div className="quiz-options">{question.answers.map((answer) => <button type="button" key={answer.id} className={`quiz-option ${responses[question.id] === answer.id ? "selected" : ""}`} aria-pressed={responses[question.id] === answer.id} onClick={() => setResponses({ ...responses, [question.id]: answer.id })}>{answer.label}</button>)}</div>}
+        {question.kind === "choice" ? <div><label className="field-label" htmlFor={`choice-${question.id}`}>{question.id === "firstChoice" ? copy.quiz.chooseFirst : copy.quiz.chooseSecond}</label><select className="select choice-select" id={`choice-${question.id}`} value={responses[question.id] ?? ""} onChange={(event) => setResponses((previous) => ({ ...previous, [question.id]: event.target.value, ...(question.id === "firstChoice" && previous.secondChoice === event.target.value ? { secondChoice: "" } : {}) }))} required><option value="">{copy.quiz.choosePlaceholder}</option>{quiz?.classmates.filter((pupil) => question.id !== "secondChoice" || pupil.id !== choiceOne).map((pupil) => <option key={pupil.id} value={pupil.id}>{pupil.firstName}</option>)}</select></div> : <div className="quiz-options">{question.answers.map((answer) => <button type="button" key={answer.id} className={`quiz-option ${responses[question.id] === answer.id ? "selected" : ""}`} aria-pressed={responses[question.id] === answer.id} onClick={() => setResponses({ ...responses, [question.id]: answer.id })}>{answer.label}</button>)}</div>}
         {error && <p className="login-error" style={{ marginTop: 12 }}>{error}</p>}
-        <div className="quiz-footer"><button className="button" disabled={!canContinue || busy} onClick={() => void submit()}>{busy ? copy.common.loading : currentQuestion === questions.length - 1 ? copy.quiz.submit : copy.quiz.next}<Icon size={15} /></button></div>
+        <div className="quiz-footer quiz-footer-split">{currentQuestion > 0 ? <button className="button secondary" onClick={() => setCurrentQuestion(currentQuestion - 1)}>{copy.quiz.previous}</button> : <span /> }<button className="button" disabled={!canContinue || busy} onClick={() => void submit()}>{currentQuestion === questions.length - 1 ? copy.quiz.reviewAnswers : copy.quiz.next}<Icon size={15} /></button></div>
         <button className="quiz-talk" onClick={() => void requestTalk()}><Icon size={16} />{copy.quiz.talk}</button>{talkStatus === "sent" && <div className="signal-meta" style={{ textAlign: "center", marginTop: 8 }}>{copy.quiz.talkSent}</div>}{talkStatus === "error" && <div className="login-error" style={{ textAlign: "center", marginTop: 8 }}>{copy.quiz.requestNotSent}</div>}
+      </>}
+      {phase === "review" && <>
+        <div className="eyebrow">{copy.quiz.reviewAnswers}</div><h1 className="quiz-question review-heading">{copy.quiz.reviewTitle}</h1><p className="quiz-intro">{copy.quiz.sharingNotice}</p>
+        <div className="review-answer-list">{questions.map((item, index) => {
+          const answerLabel = item.kind === "choice"
+            ? quiz?.classmates.find((pupil) => pupil.id === responses[item.id])?.firstName ?? ""
+            : item.answers.find((answer) => answer.id === responses[item.id])?.label ?? "";
+          return <article className="review-answer" key={item.id}><div className="review-answer-heading"><span>{fillQuestionCount(copy.quiz.questionOf, index + 1, questionCount)}</span><button className="button secondary small" onClick={() => { setCurrentQuestion(index); setPhase("quiz"); }}>{copy.quiz.editAnswer}</button></div><h2>{item.prompt}</h2><p>{answerLabel}</p></article>;
+        })}</div>
+        {error && <p className="login-error" style={{ marginTop: 12 }}>{error}</p>}
+        <div className="quiz-footer quiz-footer-split"><button className="button secondary" onClick={() => { setCurrentQuestion(questions.length - 1); setPhase("quiz"); }}>{copy.quiz.back}</button><button className="button" disabled={busy} onClick={() => void submitAnswers()}>{busy ? copy.common.loading : copy.quiz.confirmSubmit}<Icon size={15} /></button></div>
       </>}
       {phase === "complete" && <div style={{ textAlign: "center", padding: "16px 0" }}><span className="brand-mark" style={{ width: 54, height: 54, margin: "0 auto 18px" }}><Icon size={26} /></span><h1>{copy.quiz.complete}</h1><p className="quiz-intro" style={{ marginBottom: 24 }}>{copy.quiz.completeDetail}</p><button className="button" onClick={() => void reset()}>{copy.quiz.reset}</button><button className="quiz-talk" onClick={() => void requestTalk()}><Icon size={16} />{copy.quiz.talk}</button>{talkStatus === "sent" && <div className="signal-meta" style={{ textAlign: "center", marginTop: 8 }}>{copy.quiz.talkSent}</div>}{talkStatus === "error" && <div className="login-error" style={{ textAlign: "center", marginTop: 8 }}>{copy.quiz.requestNotSent}</div>}</div>}
     </section>

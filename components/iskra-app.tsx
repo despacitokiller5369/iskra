@@ -41,6 +41,7 @@ function Icon({ name, size = 18 }: { name: string; size?: number }) {
     search: <><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.5 4.5" /></>,
     info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 7.5h.01" /></>,
     shield: <><path d="M12 21s8-3.8 8-10V5l-8-3-8 3v6c0 6.2 8 10 8 10Z" /><path d="m9 12 2 2 4-4" /></>,
+    more: <><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></>,
   };
   return <svg {...common}>{paths[name] ?? paths.spark}</svg>;
 }
@@ -92,6 +93,7 @@ export default function IskraApp() {
   const [demoAllowed, setDemoAllowed] = useState(false);
   const [toast, setToast] = useState("");
   const [modal, setModal] = useState<"codes" | "questions" | null>(null);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [codes, setCodes] = useState<CodesView | null>(null);
   const copy = translations[language];
 
@@ -169,6 +171,7 @@ export default function IskraApp() {
   };
 
   const printCodes = async () => {
+    if (!data?.class.simulated && !window.confirm(copy.pupils.codesRotatePrompt)) return;
     try {
       const response = await fetch("/api/pupils/codes", { method: "POST", cache: "no-store" });
       if (!response.ok) throw new Error();
@@ -181,6 +184,8 @@ export default function IskraApp() {
   if (!data || loginVisible) return <LoginScreen copy={copy} language={language} onLanguage={setLanguage} onLogin={handleLogin} error={authError} busy={busy} demoAllowed={demoAllowed} />;
 
   const navigation = navKeys.map((key) => ({ key, label: copy.nav[key], icon: key }));
+  const primaryMobileNavigation = navigation.filter((item) => ["overview", "pupils", "rounds"].includes(item.key));
+  const overflowMobileNavigation = navigation.filter((item) => !["overview", "pupils", "rounds"].includes(item.key));
   return <div className="app-frame">
     <aside className="sidebar no-print">
       <div className="brand"><span className="brand-mark"><Icon name="spark" size={22} /></span><span className="brand-name">{copy.brand}</span></div>
@@ -195,14 +200,14 @@ export default function IskraApp() {
       {language !== "mk" && <div className="review-strip"><span className="review-label">{copy.meta.review}</span></div>}
       <main className="content-wrap">
         {view === "overview" && <Overview data={data} copy={copy} language={language} onNavigate={setView} onFollowUp={(signal) => void action(`/api/signals/${signal.id}`, "PATCH", undefined, copy.signals.followUpSaved).catch(() => setToast(copy.common.error))} />}
-        {view === "pupils" && <PupilsView data={data} copy={copy} onAction={action} onToast={setToast} />}
+        {view === "pupils" && <PupilsView data={data} copy={copy} onAction={action} onToast={setToast} onPrintCodes={printCodes} />}
         {view === "rounds" && <RoundsView data={data} copy={copy} language={language} onAction={action} onOpenEditor={() => setModal("questions")} onToast={setToast} />}
         {view === "groups" && <GroupsView data={data} copy={copy} onAction={action} onToast={setToast} />}
         {view === "activities" && <ActivitiesView data={data} copy={copy} onAction={action} onToast={setToast} />}
         {view === "comparison" && <ComparisonView data={data} copy={copy} />}
       </main>
     </div>
-    <nav className="mobile-nav no-print" aria-label={copy.brand}>{navigation.map((item) => <button key={item.key} className={view === item.key ? "active" : ""} onClick={() => setView(item.key)}><Icon name={item.icon} size={17} /><span>{item.label}</span></button>)}</nav>
+    <nav className="mobile-nav no-print" aria-label={copy.brand}>{primaryMobileNavigation.map((item) => <button key={item.key} className={view === item.key ? "active" : ""} onClick={() => { setView(item.key); setMobileNavOpen(false); }}><Icon name={item.icon} size={17} /><span>{item.label}</span></button>)}<button className={overflowMobileNavigation.some((item) => item.key === view) ? "active" : ""} aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(!mobileNavOpen)}><Icon name="more" size={17} /><span>{copy.common.more}</span></button>{mobileNavOpen && <div className="mobile-nav-menu">{overflowMobileNavigation.map((item) => <button key={item.key} className={view === item.key ? "active" : ""} onClick={() => { setView(item.key); setMobileNavOpen(false); }}><Icon name={item.icon} size={17} /><span>{item.label}</span></button>)}</div>}</nav>
     {modal === "codes" && codes && <CodesModal codes={codes} copy={copy} onClose={() => setModal(null)} onToast={setToast} />}
     {modal === "questions" && <QuestionEditor data={data} copy={copy} language={language} onClose={() => setModal(null)} onAction={action} />}
     {toast && <div role="status" className="toast no-print">{toast}</div>}
@@ -236,13 +241,38 @@ function Overview({ data, copy, language, onNavigate, onFollowUp }: { data: Brow
   const counts = Object.fromEntries(Object.keys(copy.strengths).map((key) => [key, 0])) as Record<Strength, number>;
   for (const pupil of data.pupils.filter((candidate) => candidate.consentGiven)) for (const strength of calculateStrengths(data.answers, pupil.id, round?.id ?? "")) counts[strength] += 1;
   const maxCount = Math.max(1, ...Object.values(counts));
-  const topPupils = data.pupils.filter((pupil) => pupil.consentGiven).slice(0, 7);
+  const topPupils = data.pupils.filter((pupil) => pupil.consentGiven);
   const signalMap = pupilSignals(data, round?.id);
   const completedActivities = data.classActivities.filter((activity) => activity.status === "done").length;
+  const answeredPupils = round ? new Set(data.answers.filter((answer) => answer.roundId === round.id).map((answer) => answer.pupilId)).size : 0;
+  const hasOpenRound = data.rounds.some((candidate) => candidate.status === "open");
+  const groupsAccepted = data.groups.length > 0 && data.groups.every((group) => group.accepted);
+  const setupSteps = [
+    { label: copy.overview.setupPupils, done: data.pupils.length > 0 },
+    { label: copy.overview.setupRound, done: hasOpenRound },
+    { label: copy.overview.setupAnswers, done: answeredPupils > 0 },
+    { label: copy.overview.setupFollowUp, done: groupsAccepted || completedActivities > 0 || toFollow.length === 0 && answeredPupils > 0 },
+  ];
+  const completedSetupSteps = setupSteps.filter((step) => step.done).length;
+  const nextStep = !data.pupils.length
+    ? { label: copy.overview.setupAddPupils, view: "pupils" as View }
+    : toFollow.length > 0
+      ? { label: copy.overview.setupReviewSignals, view: null }
+      : !hasOpenRound
+        ? { label: copy.overview.setupOpenRound, view: "rounds" as View }
+        : !answeredPupils
+          ? { label: copy.overview.setupShareCodes, view: "pupils" as View }
+          : noMutual.size > 0 && !groupsAccepted
+            ? { label: copy.overview.setupReviewGroups, view: "groups" as View }
+            : { label: copy.overview.setupPlanActivity, view: "activities" as View };
   const locale = language === "mk" ? "mk-MK" : language === "sq" ? "sq-AL" : "tr-TR";
   const formatDate = (date: string) => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(`${date}T12:00:00`));
   return <>
     <PageHeading title={copy.overview.greeting} subtitle={copy.overview.subheading} aside={<span className="badge"><Icon name="calendar" size={13} />{round ? fill(copy.overview.roundSummary, { number: round.number }) : copy.common.noData}</span>} />
+    <section className="card next-step-card" aria-labelledby="next-step-title">
+      <div className="next-step-copy"><p className="eyebrow">{copy.overview.setupProgressTitle} · {completedSetupSteps}/{setupSteps.length}</p><h2 id="next-step-title">{copy.overview.nextStepTitle}</h2><p>{copy.overview.nextStepHelp}</p><div className="setup-steps">{setupSteps.map((step, index) => <div className={`setup-step ${step.done ? "done" : ""}`} key={step.label}><span className="setup-step-icon">{step.done ? <Icon name="check" size={13} /> : index + 1}</span><span>{step.label}</span></div>)}</div></div>
+      <button className="button" onClick={() => nextStep.view ? onNavigate(nextStep.view) : document.getElementById("follow-up-actions")?.scrollIntoView({ behavior: "smooth" })}>{nextStep.label}<Icon name="arrow" size={15} /></button>
+    </section>
     <div className="stat-grid">
       <StatCard label={copy.overview.pupils} value={data.pupils.length} foot={data.class.simulated ? copy.common.simulated : undefined} />
       <StatCard label={copy.overview.withSignal} value={activeSignals.length} foot={round?.label ?? ""} />
@@ -250,23 +280,24 @@ function Overview({ data, copy, language, onNavigate, onFollowUp }: { data: Brow
       <StatCard label={copy.overview.activitiesDone} value={completedActivities} foot={copy.common.done} />
     </div>
     <div className="two-column">
-      <section className="card">
+      <section className="card dashboard-panel">
         <div className="card-header"><div><h2>{copy.overview.strengthSpread}</h2><p>{copy.overview.studentListHelp}</p></div><button className="button secondary small" onClick={() => onNavigate("pupils")}>{copy.overview.seeAll}<Icon name="arrow" size={13} /></button></div>
         <div className="strength-list">{(Object.keys(copy.strengths) as Strength[]).map((strength) => <div className="strength-row" key={strength}><span>{copy.strengths[strength]}</span><div className="strength-track"><div className="strength-fill" style={{ width: `${Math.max(4, counts[strength] / maxCount * 100)}%` }} /></div><span className="strength-count">{counts[strength]}</span></div>)}</div>
       </section>
-      <section className="card">
+      <section className="card dashboard-panel" id="follow-up-actions">
         <div className="card-header"><div><h2>{copy.overview.signalTitle}</h2><p>{copy.overview.signalDescription}</p></div><span className="badge warm">{toFollow.length}</span></div>
         {toFollow.length === 0 ? <div className="empty-state">{copy.overview.allFollowedUp}</div> : <div className="signal-list">{[...toFollow].sort((a, b) => a.deadline.localeCompare(b.deadline)).map((signal) => {
           const pupil = data.pupils.find((candidate) => candidate.id === signal.pupilId);
-          return <div className="signal-row" key={signal.id}><div><div className="pupil-name">{pupil?.firstName}</div><div className="signal-meta">{copy.signals[signal.type]} · {fill(copy.signals.dueIn, { date: formatDate(signal.deadline) })}</div></div><button className="button secondary small" onClick={() => onFollowUp(signal)}><Icon name="check" size={13} />{copy.signals.followUp}</button></div>;
+          return <div className="signal-row" key={signal.id}><div><div className="pupil-name">{pupil?.firstName}</div><div className="signal-meta">{copy.signals[signal.type]} · {fill(copy.signals.dueIn, { date: formatDate(signal.deadline) })}</div></div><div className="signal-actions"><button className="button secondary small" onClick={() => onNavigate("activities")}><Icon name="activities" size={13} />{copy.signals.planActivity}</button><button className="button secondary small" onClick={() => onFollowUp(signal)}><Icon name="check" size={13} />{copy.signals.followUp}</button></div></div>;
         })}</div>}
       </section>
     </div>
-    <section className="card" style={{ marginBottom: 16 }}>
+    <div className="two-column overview-support-grid">
+    <section className="card dashboard-panel">
       <div className="card-header"><div><h2>{copy.overview.noMutual}</h2><p>{copy.overview.noMutualHelp}</p></div><span className="badge warm">{noMutual.size}</span></div>
-      <div className="strength-chips">{data.pupils.filter((pupil) => noMutual.has(pupil.id)).map((pupil) => <span className="strength-chip" key={pupil.id}>{pupil.firstName}</span>)}</div>
+      {noMutual.size ? <><div className="strength-chips">{data.pupils.filter((pupil) => noMutual.has(pupil.id)).map((pupil) => <span className="strength-chip" key={pupil.id}>{pupil.firstName}</span>)}</div><div className="follow-up-links"><button className="button secondary small" onClick={() => onNavigate("groups")}>{copy.overview.setupReviewGroups}<Icon name="arrow" size={13} /></button><button className="button secondary small" onClick={() => onNavigate("activities")}>{copy.signals.planActivity}<Icon name="arrow" size={13} /></button></div></> : <div className="empty-state compact-empty">{copy.overview.noMutualClear}</div>}
     </section>
-    <section className="card">
+    <section className="card dashboard-panel">
       <div className="card-header"><div><h2>{copy.overview.studentList}</h2><p>{copy.overview.studentListHelp}</p></div></div>
       <div className="table-wrap"><table className="pupil-table"><thead><tr><th>{copy.pupils.tableName}</th><th>{copy.pupils.tableStrengths}</th><th>{copy.pupils.tableSignal}</th></tr></thead><tbody>{topPupils.map((pupil) => {
         const strengths = calculateStrengths(data.answers, pupil.id, round?.id ?? "");
@@ -274,6 +305,7 @@ function Overview({ data, copy, language, onNavigate, onFollowUp }: { data: Brow
         return <tr key={pupil.id}><td><strong>{pupil.firstName}</strong>{noMutual.has(pupil.id) && <div className="signal-meta">{copy.groups.noMutual}</div>}</td><td><div className="strength-chips">{strengths.map((strength) => <span className="strength-chip" key={strength}>{copy.strengths[strength]}</span>)}</div></td><td>{signal ? <span className={`signal-chip ${signal.type}`}>{copy.signals[signal.type]}</span> : <span className="signal-meta">{copy.signals.signalNone}</span>}</td></tr>;
       })}</tbody></table></div>
     </section>
+    </div>
   </>;
 }
 
@@ -281,7 +313,7 @@ function StatCard({ label, value, foot }: { label: string; value: number; foot?:
   return <div className="stat-card"><div className="stat-label">{label}</div><div className="stat-value">{value}</div>{foot && <div className="stat-foot">{foot}</div>}</div>;
 }
 
-function PupilsView({ data, copy, onAction, onToast }: { data: BrowserData; copy: Copy; onAction: (url: string, method?: string, body?: unknown, success?: string) => Promise<void>; onToast: (message: string) => void }) {
+function PupilsView({ data, copy, onAction, onToast, onPrintCodes }: { data: BrowserData; copy: Copy; onAction: (url: string, method?: string, body?: unknown, success?: string) => Promise<void>; onToast: (message: string) => void; onPrintCodes: () => void }) {
   const [firstName, setFirstName] = useState("");
   const [consent, setConsent] = useState(false);
   const [search, setSearch] = useState("");
@@ -312,7 +344,8 @@ function PupilsView({ data, copy, onAction, onToast }: { data: BrowserData; copy
   const filtered = data.pupils.filter((pupil) => pupil.firstName.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
   return <>
     <PageHeading title={copy.pupils.title} subtitle={copy.pupils.subtitle} />
-    <section className="card" style={{ marginBottom: 16 }}><div className="card-header"><div><h2>{copy.pupils.addTitle}</h2><p>{copy.pupils.consentNeeded}</p></div></div><form className="form-row" onSubmit={addPupil}><div><label className="field-label" htmlFor="pupil-first-name">{copy.pupils.firstName}</label><input id="pupil-first-name" className="input" maxLength={50} value={firstName} onChange={(event) => setFirstName(event.target.value)} required /></div><div><label className="checkbox-row"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />{copy.pupils.consent}</label><button className="button" type="submit">{copy.pupils.add}</button></div></form></section>
+    <section className="card access-card"><div><div className="card-header"><div><h2>{copy.pupils.accessTitle}</h2><p>{copy.pupils.accessHelp}</p></div></div><p className="access-instructions">{copy.pupils.accessInstructions}</p><Link className="button secondary small" href="/pupil"><Icon name="arrow" size={13} />{copy.pupils.openPupilPage}</Link></div><button className="button" onClick={onPrintCodes} disabled={!data.pupils.some((pupil) => pupil.consentGiven)}><Icon name="print" size={15} />{copy.header.printCodes}</button></section>
+    <section className="card consent-card" style={{ marginBottom: 16 }}><div className="card-header"><div><h2>{copy.pupils.addTitle}</h2><p>{copy.pupils.consentNeeded}</p></div></div><div className="note-banner consent-note"><Icon name="shield" size={16} /><span>{copy.pupils.consentDetails}</span></div><form className="form-row" onSubmit={addPupil}><div><label className="field-label" htmlFor="pupil-first-name">{copy.pupils.firstName}</label><input id="pupil-first-name" className="input" maxLength={50} value={firstName} onChange={(event) => setFirstName(event.target.value)} required /></div><div><label className="checkbox-row"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />{copy.pupils.consent}</label><button className="button" type="submit">{copy.pupils.add}</button></div></form></section>
     <section className="card"><div className="card-header"><div><h2>{copy.overview.studentList}</h2><p>{copy.overview.studentListHelp}</p></div><input className="input search-bar" aria-label={copy.pupils.search} placeholder={copy.pupils.search} value={search} onChange={(event) => setSearch(event.target.value)} /></div>
       {filtered.length === 0 ? <div className="empty-state">{copy.pupils.empty}</div> : <div className="table-wrap"><table className="pupil-table"><thead><tr><th>{copy.pupils.tableName}</th><th>{copy.pupils.tableStrengths}</th><th>{copy.pupils.tableSignal}</th><th>{copy.pupils.tableConsent}</th><th>{copy.pupils.tableActions}</th></tr></thead><tbody>{filtered.map((pupil) => <tr key={pupil.id}><td><strong>{pupil.firstName}</strong></td><td><div className="strength-chips">{calculateStrengths(data.answers, pupil.id, round?.id ?? "").map((strength) => <span className="strength-chip" key={strength}>{copy.strengths[strength]}</span>)}</div></td><td>{signals.has(pupil.id) ? <span className={`signal-chip ${signals.get(pupil.id)!.type}`}>{copy.signals[signals.get(pupil.id)!.type]}</span> : noMutual.has(pupil.id) ? <span className="signal-chip">{copy.groups.noMutual}</span> : <span className="signal-meta">{copy.signals.signalNone}</span>}</td><td><div className="consent-cell"><span className={`status-dot ${pupil.consentGiven ? "" : "pending"}`} />{pupil.consentGiven ? copy.pupils.consentOn : copy.pupils.consentOff}</div></td><td><div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}><button className="button secondary small" onClick={() => void toggleConsent(pupil)}>{pupil.consentGiven ? copy.pupils.disableConsent : copy.pupils.enableConsent}</button><button className="button danger small" onClick={() => void deletePupil(pupil)}>{copy.pupils.delete}</button></div></td></tr>)}</tbody></table></div>}
     </section>
