@@ -1,0 +1,14 @@
+[
+  { "id": "activity-1", "focus": ["connection"], "durationMinutes": 15, "titleKey": "activity1Title", "goalKey": "activity1Goal", "groupSizeKey": "activity1GroupSize", "stepsKey": "activity1Steps" },
+  { "id": "activity-2", "focus": ["organizing"], "durationMinutes": 20, "titleKey": "activity2Title", "goalKey": "activity2Goal", "groupSizeKey": "activity2GroupSize", "stepsKey": "activity2Steps" },
+  { "id": "activity-3", "focus": ["cooperation"], "durationMinutes": 25, "titleKey": "activity3Title", "goalKey": "activity3Goal", "groupSizeKey": "activity3GroupSize", "stepsKey": "activity3Steps" },
+  { "id": "activity-4", "focus": ["persistence"], "durationMinutes": 30, "titleKey": "activity4Title", "goalKey": "activity4Goal", "groupSizeKey": "activity4GroupSize", "stepsKey": "activity4Steps" },
+  { "id": "activity-5", "focus": ["curiosity"], "durationMinutes": 35, "titleKey": "activity5Title", "goalKey": "activity5Goal", "groupSizeKey": "activity5GroupSize", "stepsKey": "activity5Steps" },
+  { "id": "activity-6", "focus": ["belonging"], "durationMinutes": 40, "titleKey": "activity6Title", "goalKey": "activity6Goal", "groupSizeKey": "activity6GroupSize", "stepsKey": "activity6Steps" },
+  { "id": "activity-7", "focus": ["helping"], "durationMinutes": 15, "titleKey": "activity7Title", "goalKey": "activity7Goal", "groupSizeKey": "activity7GroupSize", "stepsKey": "activity7Steps" },
+  { "id": "activity-8", "focus": ["creativity"], "durationMinutes": 20, "titleKey": "activity8Title", "goalKey": "activity8Goal", "groupSizeKey": "activity8GroupSize", "stepsKey": "activity8Steps" },
+  { "id": "activity-9", "focus": ["connection"], "durationMinutes": 25, "titleKey": "activity9Title", "goalKey": "activity9Goal", "groupSizeKey": "activity9GroupSize", "stepsKey": "activity9Steps" },
+  { "id": "activity-10", "focus": ["organizing"], "durationMinutes": 30, "titleKey": "activity10Title", "goalKey": "activity10Goal", "groupSizeKey": "activity10GroupSize", "stepsKey": "activity10Steps" },
+  { "id": "activity-11", "focus": ["cooperation"], "durationMinutes": 35, "titleKey": "activity11Title", "goalKey": "activity11Goal", "groupSizeKey": "activity11GroupSize", "stepsKey": "activity11Steps" },
+  { "id": "activity-12", "focus": ["persistence"], "durationMinutes": 40, "titleKey": "activity12Title", "goalKey": "activity12Goal", "groupSizeKey": "activity12GroupSize", "stepsKey": "activity12Steps" }
+]

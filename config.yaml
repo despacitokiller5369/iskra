@@ -1,0 +1,21 @@
+model_list:
+  - model_name: qwen4-14
+    litellm_params:
+      model: openai/qwen4-14
+      api_base: https://litellm.vezilka.ai/v1
+      api_key: os.environ/VEZILKA_API_KEY
+
+  - model_name: gliner-ner
+    litellm_params:
+      model: openai/gliner-ner
+      api_base: https://litellm.vezilka.ai/v1
+      api_key: os.environ/VEZILKA_API_KEY
+
+  - model_name: qwen3-embedding-0.6b
+    litellm_params:
+      model: openai/qwen3-embedding-0.6b
+      api_base: https://litellm.vezilka.ai/v1
+      api_key: os.environ/VEZILKA_API_KEY
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
